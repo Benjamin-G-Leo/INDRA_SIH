@@ -5,6 +5,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+/** True for incidents built only from an official IMD warning (no public reports, so no AI confidence score). */
+export function isImdOnly(source: string, reports: number, confidence: number): boolean {
+  return confidence === 0 && reports > 0 && (source === 'imd_api' || source.endsWith('_imd'))
+}
+
 export type FreshnessState = 'fresh' | 'stale' | 'updating'
 
 export function formatIST(date: Date): string {

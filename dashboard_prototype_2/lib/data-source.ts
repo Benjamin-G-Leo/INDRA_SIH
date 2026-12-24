@@ -160,20 +160,21 @@ export function validateDataset(dataset: PrototypeDataset): void {
     }
   }
 
+  // Every record must say whether it is synthetic; live IMD data is allowed and marked isSynthetic: false.
   for (const inc of dataset.incidents) {
-    if (!inc.isSynthetic) {
-      throw new Error(`Incident ${inc.incidentId} is not marked isSynthetic`)
+    if (typeof inc.isSynthetic !== 'boolean') {
+      throw new Error(`Incident ${inc.incidentId} does not state isSynthetic`)
     }
   }
   for (const alert of dataset.alerts) {
-    if (!alert.isSynthetic) {
-      throw new Error(`Alert ${alert.alertId} is not marked isSynthetic`)
+    if (typeof alert.isSynthetic !== 'boolean') {
+      throw new Error(`Alert ${alert.alertId} does not state isSynthetic`)
     }
   }
   for (const rec of dataset.sourceRecords) {
     const id = rec.kind === 'public' ? rec.sourceRecordId : rec.recordId
-    if (!rec.isSynthetic) {
-      throw new Error(`Source record ${id} is not marked isSynthetic`)
+    if (typeof rec.isSynthetic !== 'boolean') {
+      throw new Error(`Source record ${id} does not state isSynthetic`)
     }
   }
 }

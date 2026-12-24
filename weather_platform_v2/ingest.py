@@ -60,7 +60,7 @@ def run(a):
     t0 = now(); batch = f"B{t0:%Y%m%d%H%M%S}-{uuid.uuid4().hex[:6]}"
     db = Database(a.db); db.create_schema(reset=a.reset)
     imd_rows, pub_rows = read_csv(a.imd), read_csv(a.public)
-    gt = {r["record_id"]: r.get("_gt_noise", "") for r in imd_rows + pub_rows if r.get("record_id")}          # evaluation only
+    gt = {r["record_id"]: r.get("_gt_noise", "") for r in imd_rows + pub_rows if r.get("record_id") and "_gt_noise" in r}   # generated data only          # evaluation only
     dup_of = {r["record_id"]: r.get("_gt_dup_of", "") for r in imd_rows + pub_rows if r.get("record_id")}
     stats = Counter(); rejected = []                                                  # (raw_id, type, rid, stage, reason, dup_of, detail)
     rej = lambda raw, typ, rid, st, why, dup=None, det="": rejected.append((raw, typ, rid, st, why, dup, det[:255], fmt(now())))

@@ -68,3 +68,30 @@ Builds incidents from the cleaned posts and writes the JSON file the dashboard r
 columns (`event_id`, `hazard_label`): each post gets the rule tag, or the ML model's guess when no rule fires; posts with the same state and
 hazard are chained into one incident (max 6 h gap); an IMD record for the same state and hazard inside that window verifies the incident and
 supplies its severity colour and reading. Confidence is the mean post credibility. Options: `--max-incidents`, `--gap-hours`, `--window-hours`, `--no-model`.
+
+## Live IMD data (imd_client.py, imd_live.py, update_live.py)
+IMD calls need **two** headers: `X-API-KEY` (bound to the static public IP you registered on the portal) and
+`Authorization: Bearer <JWT>` (from your portal email + password, valid about 1 hour).
+```bash
+# once: put the key in weather_platform_v2/.env (git-ignored)
+echo "IMD_API_KEY=your_key" > .env
+python imd_client.py login     # account owner types the portal password (hidden, never saved); token kept 1 h in .imd_token.json
+python imd_client.py check     # says exactly what is wrong: key, token, or IP mismatch (prints the IP IMD sees)
+# account owner on another machine: portal > API Test Console > "Generate Sample JWT From Session", then add the
+# access_token here as IMD_JWT=eyJ... in .env (expired IMD_JWT values are ignored; a fresh `login` token wins)
+python update_live.py          # fetch -> convert -> clean into weather_live.db -> dashboard JSON (real IMD warnings only)
+```
+`imd_live.py` turns district warnings (codes 2-17, colours Red/Orange/Yellow; note district warnings number colours
+1 = Red, the reverse of nowcast) into the same IMD rows the pipeline already cleans. State comes from
+`state_district_rainfall_forecast`, coordinates from AWS stations. Districts missing from the gazetteer are kept; all IMD states/UTs are known (incl. the North-East, islands and UTs).
+Colours are read as numbers (district numbering) or hex values; network errors and expired tokens give a clear message.
+Raw snapshots go to `data/raw/imd/` (git-ignored). Without social-media feeds, live incidents are official warnings only;
+the synthetic demo database is untouched.
+
+**Live status (24 Dec 2026):** key, token and IP accepted. Working: `current_wx` (399 stations), `cityforecastloc`,
+`cityforecast_mapping`, `aws_data_mapping`, `coastalbulletin`, `sunmoon`. HTTP 500 from IMD: `districtwarning` and the
+other warning/rainfall endpoints. 403: `cyclonetrack`, `cyclonecou`. So live incidents currently come from station
+observations: WMO weather codes (fog, thunderstorm, hail, dust storm, squall, heavy snow/rain), 24 h rainfall
+(64.5 / 115.6 / 204.5 mm) and temperature departures (cold wave, cold day, heatwave). Their Yellow/Orange/Red level
+is INDRA's estimate from IMD thresholds, not an IMD warning, and every alert says so. IMD's `0.0 / 0.0` temperature
+placeholders are treated as missing. Stations without a state are placed from the AWS station list.

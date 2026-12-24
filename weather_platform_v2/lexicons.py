@@ -85,6 +85,16 @@ GEO = {
     "Meghalaya": {"East Khasi Hills": (25.27, 91.73), "West Garo Hills": (25.52, 90.22)},
     "Goa": {"North Goa": (15.50, 73.83), "South Goa": (15.27, 74.00)},
     "Arunachal Pradesh": {"Tawang": (27.59, 91.86), "Itanagar": (27.09, 93.62)},
+    # States/UTs covered by IMD warnings; one reference district each (capital), used for centroids
+    "Manipur": {"Imphal West": (24.81, 93.94)},
+    "Mizoram": {"Aizawl": (23.73, 92.72)},
+    "Nagaland": {"Kohima": (25.67, 94.11)},
+    "Tripura": {"West Tripura": (23.84, 91.28)},
+    "Andaman and Nicobar Islands": {"South Andaman": (11.67, 92.74)},
+    "Puducherry": {"Puducherry": (11.94, 79.81)},
+    "Chandigarh": {"Chandigarh": (30.73, 76.78)},
+    "Lakshadweep": {"Lakshadweep": (10.57, 72.64)},
+    "Dadra and Nagar Haveli and Daman and Diu": {"Daman": (20.40, 72.83)},
 }
 
 STATE_ALIASES = {
@@ -94,6 +104,14 @@ STATE_ALIASES = {
     "delhi ncr": "Delhi", "nct of delhi": "Delhi", "new delhi": "Delhi", "uttaranchal": "Uttarakhand",
     "ap": "Andhra Pradesh", "hp": "Himachal Pradesh", "mh": "Maharashtra", "maharastra": "Maharashtra",
     "karnatka": "Karnataka", "raj": "Rajasthan", "guj": "Gujarat", "tg": "Telangana", "kl": "Kerala",
+    # spellings used by IMD API responses
+    "andaman and nicobar": "Andaman and Nicobar Islands", "andaman & nicobar": "Andaman and Nicobar Islands",
+    "andaman & nicobar islands": "Andaman and Nicobar Islands", "a&n islands": "Andaman and Nicobar Islands",
+    "pondicherry": "Puducherry", "dadar & nagar haveli ut": "Dadra and Nagar Haveli and Daman and Diu",
+    "dadra and nagar haveli": "Dadra and Nagar Haveli and Daman and Diu", "dadra & nagar haveli": "Dadra and Nagar Haveli and Daman and Diu",
+    "daman and diu": "Dadra and Nagar Haveli and Daman and Diu", "daman & diu": "Dadra and Nagar Haveli and Daman and Diu",
+    "diu": "Dadra and Nagar Haveli and Daman and Diu", "chhatisgarh": "Chhattisgarh", "uttrakhand": "Uttarakhand",
+    "ladakh ut": "Ladakh",
 }
 DISTRICT_ALIASES = {
     "bangalore": "Bengaluru", "bombay": "Mumbai", "calcutta": "Kolkata", "madras": "Chennai",

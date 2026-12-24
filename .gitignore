@@ -5,3 +5,10 @@ __pycache__/
 .DS_Store
 models/
 .playwright-mcp/
+.env
+.env.*
+!.env.example
+.imd_token.json
+weather_platform_v2/data/raw/
+weather_platform_v2/data/live/
+weather_platform_v2/weather_live.db

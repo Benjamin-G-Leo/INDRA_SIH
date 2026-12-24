@@ -7,6 +7,7 @@ import { Bars, Donut } from './Charts'
 import SystemHealth from './SystemHealth'
 import type { PublicReport } from '@/lib/types'
 import { useSharedFilters } from './FilterContext'
+import { isImdOnly } from '@/lib/utils'
 
 type Range = '1H' | '6H' | '24H' | '7D' | '30D' | '1Y'
 const RANGES: Range[] = ['1H', '6H', '24H', '7D', '30D', '1Y']
@@ -268,7 +269,7 @@ export default function AnalysisView() {
                 </div>
                 <div className="ai-severity">{inc.severity.toUpperCase()}</div>
                 <div className="ai-reports">{inc.reports} reports</div>
-                <div className="ai-confidence">{inc.confidence}%</div>
+                <div className="ai-confidence">{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'IMD' : `${inc.confidence}%`}</div>
               </div>
             ))}
           </div>
@@ -343,7 +344,7 @@ export default function AnalysisView() {
       <SystemHealth />
 
       <footer>
-        <span>INDRA prototype · synthetic data from the weather_platform_v2 pipeline</span>
+        <span>INDRA prototype · data from the weather_platform_v2 pipeline</span>
         <span>
           India&apos;s National Disaster &amp; Risk Analytics <b>▲</b>
         </span>

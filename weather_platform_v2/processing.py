@@ -209,6 +209,9 @@ def parse_imd(row):
     st, dist, lat, lon, prec, gf = resolve_geo(row.get("state"), row.get("district"), row.get("latitude"), row.get("longitude"))
     flags += gf
     if st is None: raise Reject("validate", "unknown_location", f"{row.get('state')}/{row.get('district')}")
+    raw_dist = (row.get("district") or "").strip()
+    if dist is None and raw_dist and norm_district(raw_dist) is None:   # official bulletin: keep districts the gazetteer lacks
+        dist = raw_dist[:60]; flags.append("district_not_in_gazetteer")
     rtype = (row.get("record_type") or "").strip().lower()
     if rtype not in ("observation", "warning"): rtype = "observation"; flags.append("record_type_defaulted")
     sev = next((v for k, v in SEV_MAP.items() if k in str(row.get("severity", "")).lower()), None)

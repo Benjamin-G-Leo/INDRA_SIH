@@ -73,7 +73,60 @@ def reading(hazard, imd):
     return None
 
 
-def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True):
+def is_live(r): return str(r["record_id"]).startswith("IMD-LIVE-")   # written by imd_live.py from the real IMD API
+
+
+def imd_source_record(r):
+    v = parse_dt(r["valid_at_utc"]); ist = v + timedelta(hours=5, minutes=30)
+    rec = dict(kind="imd", recordId=r["record_id"], observationDate=ist.strftime("%Y-%m-%d"), observationTimeIst=ist.strftime("%H:%M"),
+               year=ist.year, month=ist.month, season=season(ist.month), stationId="IMD-" + (r["district"] or r["state"]).upper().replace(" ", "-")[:12],
+               stationName=r["district"] or r["state"], state=r["state"], district=r["district"] or "", latitude=r["latitude"], longitude=r["longitude"],
+               disasterType=r["hazard_type"], allHazards=[r["hazard_type"]],
+               dataSource="imd_api" if is_live(r) else DATA_SOURCE + "_imd", isSynthetic=not is_live(r))
+    for k, col in (("tempMaxC", "temp_max_c"), ("tempMinC", "temp_min_c"), ("rainfallMm", "rainfall_mm_24h")):
+        if r[col] is not None: rec[k] = r[col]
+    if SEV_MAP.get(r["severity"]): rec["imdAlertColor"] = (r["severity"] or "").lower()
+    return rec
+
+
+def imd_only_incidents(imd_rows, used, start, max_n):
+    """Official IMD warnings and hazardous IMD station observations that no public post was matched to become incidents
+    of their own (one per state, district/station and hazard). Without social-media feeds this is what a live dashboard shows."""
+    groups = {}
+    for r in imd_rows:
+        if r["record_id"] in used or SEV_MAP.get(r["severity"]) in (None, "low"): continue
+        groups.setdefault((r["state"], r["district"], r["hazard_type"]), []).append(r)
+    ranked = sorted(groups.items(), key=lambda kv: (-max(SEV_RANK[SEV_MAP[r["severity"]]] for r in kv[1]),
+                                                    min(r["valid_at_utc"] for r in kv[1]), kv[0][0], kv[0][1] or ""))[:max_n]
+    incidents, alerts, records = [], [], []
+    for n, ((state, district, hazard), rs) in enumerate(ranked, start):
+        rs.sort(key=lambda r: r["valid_at_utc"])
+        sev = max((SEV_MAP[r["severity"]] for r in rs), key=lambda x: SEV_RANK[x])
+        live = all(is_live(r) for r in rs)
+        iid, place = f"INC-{n:04d}", district or state
+        days = sorted({(parse_dt(r["valid_at_utc"]) + timedelta(hours=5, minutes=30)).strftime("%d %b") for r in rs})
+        inc = dict(incidentId=iid, eventType=hazard, place=place, state=state, latitude=rs[0]["latitude"], longitude=rs[0]["longitude"],
+                   observedAt=iso(parse_dt(rs[0]["valid_at_utc"])), updatedAt=iso(max(parse_dt(r["issued_at_utc"] or r["valid_at_utc"]) for r in rs)),
+                   severity=sev, sourceCount=len(rs), supportingSourceIds=[r["record_id"] for r in rs], status="Verified",
+                   dataSource="imd_api" if live else DATA_SOURCE + "_imd", isSynthetic=not live)
+        if district: inc["district"] = district
+        incidents.append(inc)
+        top = max(rs, key=lambda r: SEV_RANK[SEV_MAP[r["severity"]]])
+        where = place + (f", {state}" if district else "")
+        if any(r["record_type"] == "warning" for r in rs):
+            text = f"IMD {top['severity'].lower()} warning: {hazard} for {where} ({', '.join(days)}). No public reports linked yet."
+        else:
+            text = (f"{hazard} observed at IMD station {where} ({', '.join(days)}). "
+                    f"{top['severity']} level is INDRA's estimate from IMD thresholds, not an IMD warning.")
+        alerts.append(dict(alertId=f"ALERT-{iid}", incidentId=iid, severity=sev, eventType=hazard, place=place, time=inc["updatedAt"],
+                           text=text,
+                           confidence="IMD bulletin", source=inc["dataSource"], status="Verified",
+                           createdAt=inc["observedAt"], updatedAt=inc["updatedAt"], isSynthetic=not live))
+        records += [imd_source_record(r) for r in rs]
+    return incidents, alerts, records
+
+
+def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd_only=False, max_imd_incidents=150):
     db.row_factory = sqlite3.Row
     imd_rows = [dict(r) for r in db.execute("SELECT * FROM imd_clean")]
     imd_by = {}
@@ -132,15 +185,11 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True):
                 dataSource=DATA_SOURCE, isSynthetic=True))
         for r in c["imd"]:
             if r["record_id"] in seen_imd: continue
-            seen_imd.add(r["record_id"]); v = parse_dt(r["valid_at_utc"]); ist = v + timedelta(hours=5, minutes=30)
-            rec = dict(kind="imd", recordId=r["record_id"], observationDate=ist.strftime("%Y-%m-%d"), observationTimeIst=ist.strftime("%H:%M"),
-                       year=ist.year, month=ist.month, season=season(ist.month), stationId="IMD-" + (r["district"] or r["state"]).upper().replace(" ", "-")[:12],
-                       stationName=r["district"] or r["state"], state=r["state"], district=r["district"] or "", latitude=r["latitude"], longitude=r["longitude"],
-                       disasterType=r["hazard_type"], allHazards=[r["hazard_type"]], dataSource=DATA_SOURCE + "_imd", isSynthetic=True)
-            for k, col in (("tempMaxC", "temp_max_c"), ("tempMinC", "temp_min_c"), ("rainfallMm", "rainfall_mm_24h")):
-                if r[col] is not None: rec[k] = r[col]
-            if SEV_MAP.get(r["severity"]): rec["imdAlertColor"] = (r["severity"] or "").lower()
-            source_records.append(rec)
+            seen_imd.add(r["record_id"]); source_records.append(imd_source_record(r))
+
+    if imd_only:
+        inc2, al2, rec2 = imd_only_incidents(imd_rows, seen_imd, len(incidents) + 1, max_imd_incidents)
+        incidents += inc2; alerts += al2; source_records += rec2
 
     return dict(schemaVersion=SCHEMA_VERSION, generatedAt=iso(datetime.now(timezone.utc).replace(tzinfo=None)),
                 incidents=incidents, sourceRecords=source_records, alerts=alerts)
@@ -148,7 +197,7 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True):
 
 def main(a):
     if not os.path.exists(a.db): raise SystemExit(f"{a.db} not found - run  python ingest.py --reset  first")
-    ds = build(sqlite3.connect(a.db), a.max_incidents, a.gap_hours, a.window_hours, not a.no_model)
+    ds = build(sqlite3.connect(a.db), a.max_incidents, a.gap_hours, a.window_hours, not a.no_model, a.imd_only, a.max_imd_incidents)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f: json.dump(ds, f, ensure_ascii=False, indent=1)
     sev = Counter(i.get("severity", "none") for i in ds["incidents"])
@@ -163,4 +212,6 @@ if __name__ == "__main__":
     ap.add_argument("--gap-hours", type=float, default=6, help="max silence between posts of one incident")
     ap.add_argument("--window-hours", type=float, default=6, help="IMD record may fall this far outside the post window")
     ap.add_argument("--no-model", action="store_true", help="rule tags only")
+    ap.add_argument("--imd-only", action="store_true", help="also show IMD warnings that no public post matched (live mode)")
+    ap.add_argument("--max-imd-incidents", type=int, default=150)
     main(ap.parse_args())

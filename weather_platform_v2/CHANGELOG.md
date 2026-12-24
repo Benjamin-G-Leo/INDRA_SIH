@@ -1,5 +1,22 @@
 # Changelog
 
+## Pass 4 - live IMD API
+- **Added:** `imd_client.py` (key + JWT auth, clear errors for key/token/IP problems, raw snapshots), `imd_live.py`
+  (district warnings -> pipeline rows), `update_live.py` (fetch -> clean -> dashboard), 6 tests on documented samples.
+- **Changed:** official IMD rows keep district names the gazetteer lacks; `export_dashboard.py --imd-only` shows
+  IMD warnings with no matching posts as incidents; the dashboard accepts non-synthetic data and labels these
+  incidents "IMD / official warning" instead of an AI score.
+- **Fixed (review):** a network failure crashed the whole fetch; an expired `IMD_JWT` in `.env` hid a fresh login;
+  hex colour codes dropped real warnings under a wrong "unknown code" reason; day-1 warnings looked valid before they
+  were issued; 9 states/UTs (North-East, Andaman & Nicobar, Puducherry, Chandigarh, Lakshadweep, Dadra/Daman) were
+  rejected as unknown locations. 4 regression tests added (29 total).
+- **Live (24 Dec 2026):** connected with key + token. Warning endpoints return HTTP 500 from IMD, so added a station
+  observation converter (`current_wx` + `cityforecastloc`; weather codes, rainfall, temperature departures). First
+  live run: 14 hazardous observations -> 13 incidents (dense fog in 7 states, hail at Mukteshwar).
+- **Fixed:** IMD spellings Chhatisgarh, Uttrakhand, Ladakh UT, Diu; `0.0 / 0.0` temperature placeholders; IMD portal
+  tokens keep `exp` in their first part; tests read the developer's real `.env`; live runs were scored against
+  generator ground truth ("genuine records wrongly rejected"). 35 tests.
+
 ## Pass 3 - more realistic data + fixes
 - **Generator:** ~45% of genuine posts now use extra phrasings, ~12% describe the event with NO hazard keyword (only ML can label
   them), ~8% are vague / sarcastic / questions / forecasts / mixed-hazard. Added SMS short-forms, 3 typo kinds, 8 weather-word

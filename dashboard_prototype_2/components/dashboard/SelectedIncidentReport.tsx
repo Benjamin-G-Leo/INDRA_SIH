@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react'
 import type { Incident } from '@/lib/types'
 import type { FilterState } from './FilterToolbar'
-import { formatTimestamp } from '@/lib/utils'
+import { formatTimestamp, isImdOnly } from '@/lib/utils'
 
 const SEVERITY_COLORS: Record<string, string> = {
   critical: 'var(--critical)',
@@ -251,12 +251,12 @@ export default function SelectedIncidentReport({
                   <span className="eyebrow">AI INTELLIGENCE</span>
                   <div className="ai-metrics small">
                     <div className="ai-metric">
-                      <b className="cyan">{inc.confidence}%</b>
-                      <small>AI CONFIDENCE</small>
+                      <b className="cyan">{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'IMD' : `${inc.confidence}%`}</b>
+                      <small>{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'OFFICIAL WARNING' : 'AI CONFIDENCE'}</small>
                     </div>
                     <div className="ai-metric">
                       <b>{inc.reports}</b>
-                      <small>REPORTS ANALYZED</small>
+                      <small>{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'IMD BULLETIN DAYS' : 'REPORTS ANALYZED'}</small>
                     </div>
                     <div className="ai-metric">
                       <b className="green">{inc.consensus}</b>
