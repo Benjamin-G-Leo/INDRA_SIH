@@ -9,3 +9,32 @@ node_modules
 .env*.local
 .DS_Store
 .env
+# Debug / cache / build artifacts
+__pycache__/
+build/
+cache/
+dev/
+server/
+static/
+types/
+chunks/
+logs/
+# Generated config
+tsconfig.tsbuildinfo
+# Screenshots / snapshots
+screenshot_*.png
+# Helper scripts / fixes (development scratch files)
+fix*.js
+fix*.py
+fix*.ps1
+inspect.py
+kindling_fix.py
+km.py
+# Temp / test outputs
+dev_output.txt
+env_vars.txt
+fullcss.txt
+gitdiff.txt
+gitfiles.txt
+psoutput.txt
+test_output.txt

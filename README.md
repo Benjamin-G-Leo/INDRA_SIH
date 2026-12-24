@@ -320,7 +320,7 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 | Dashboard | The donut total ("719 TOTAL REPORTS") renders below the ring instead of inside it | Minor visual issue |
 | Dashboard | `useFilterState` in `FilterContext.tsx` duplicates `useFilters` in `FilterToolbar.tsx` | Dead duplicate code |
 | Dashboard repo | `pnpm-lock.yaml` is out of date next to `package-lock.json` (a default Vercel install fails on it) | Worked around with `npm ci` in the Vercel project settings; deleting the pnpm lockfile is the proper fix |
-| Dashboard repo | `dashboard_prototype_2/` still tracks about 35 development scratch files (build logs, `fix_*.py`, `__pycache__`, `tsconfig.tsbuildinfo`) | Repo clutter; `tsc` keeps modifying the tracked `tsbuildinfo` |
+| Dashboard repo | `dashboard_prototype_2/` still tracks 14 development scratch files not covered by its ignore rules (`build*.txt`, `final_build*.txt`, `debug_read*.js`, `build_page.py`, `write_script.py`, `_find_close.py`, `line103.txt`, `tsc-output.txt`) | Repo clutter only. The `fix*` scripts, screenshots, `__pycache__` and `tsconfig.tsbuildinfo` are now ignored and untracked |
 | Pipeline | About 12 genuine posts per 5,000 are wrongly rejected, mostly ones that describe an event without any weather word | Small data loss |
 | Pipeline | Duplicate detection works within one batch only | Reposts arriving in a later run are not caught |
 | Pipeline | Corrected IMD bulletins are not applied as updates; the first version wins | Corrections ignored |
