@@ -126,7 +126,7 @@ def imd_only_incidents(imd_rows, used, start, max_n):
     return incidents, alerts, records
 
 
-def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd_only=False, max_imd_incidents=150):
+def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd_only=False, max_imd_incidents=150, data_as_of=None):
     db.row_factory = sqlite3.Row
     imd_rows = [dict(r) for r in db.execute("SELECT * FROM imd_clean")]
     imd_by = {}
@@ -191,13 +191,17 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd
         inc2, al2, rec2 = imd_only_incidents(imd_rows, seen_imd, len(incidents) + 1, max_imd_incidents)
         incidents += inc2; alerts += al2; source_records += rec2
 
+    # dataAsOf: when the underlying data was observed/fetched (not when this file was written). The dashboard uses it
+    # to say how old the picture is; for the synthetic sample it is the newest incident time.
+    as_of = data_as_of or (max(i["updatedAt"] for i in incidents) if incidents else None)
     return dict(schemaVersion=SCHEMA_VERSION, generatedAt=iso(datetime.now(timezone.utc).replace(tzinfo=None)),
-                incidents=incidents, sourceRecords=source_records, alerts=alerts)
+                dataAsOf=as_of, incidents=incidents, sourceRecords=source_records, alerts=alerts)
 
 
 def main(a):
     if not os.path.exists(a.db): raise SystemExit(f"{a.db} not found - run  python ingest.py --reset  first")
-    ds = build(sqlite3.connect(a.db), a.max_incidents, a.gap_hours, a.window_hours, not a.no_model, a.imd_only, a.max_imd_incidents)
+    ds = build(sqlite3.connect(a.db), a.max_incidents, a.gap_hours, a.window_hours, not a.no_model, a.imd_only, a.max_imd_incidents,
+               a.data_as_of)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f: json.dump(ds, f, ensure_ascii=False, indent=1)
     sev = Counter(i.get("severity", "none") for i in ds["incidents"])
@@ -214,4 +218,5 @@ if __name__ == "__main__":
     ap.add_argument("--no-model", action="store_true", help="rule tags only")
     ap.add_argument("--imd-only", action="store_true", help="also show IMD warnings that no public post matched (live mode)")
     ap.add_argument("--max-imd-incidents", type=int, default=150)
+    ap.add_argument("--data-as-of", help="ISO time the source data was fetched (live mode); default: newest incident")
     main(ap.parse_args())

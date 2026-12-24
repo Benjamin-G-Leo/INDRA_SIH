@@ -1,7 +1,8 @@
-﻿'use client'
+'use client'
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type { Incident } from '@/lib/types'
+import { freshnessLabel, type FreshnessState } from '@/lib/utils'
 import { projectCoord, projectPolygon, projectMultiPolygon, type BoundingBox } from '@/lib/geo'
 import {
   INDIA_BOUNDARY_DATASET,
@@ -13,10 +14,12 @@ export default function IntelligenceMap({
   incidents,
   selectedId,
   onSelect,
+  freshness = 'fresh',
 }: {
   incidents: Incident[]
   selectedId: number | null
   onSelect: (id: number) => void
+  freshness?: FreshnessState
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [geoData, setGeoData] = useState<BoundaryCollection | null>(null)
@@ -91,7 +94,8 @@ export default function IntelligenceMap({
   return (
     <div className="map-panel-wrap">
       <div className="map-actions-bar">
-        <span className="live-dot" /> LIVE
+        <span className={freshness === 'fresh' ? 'live-dot' : `freshness-dot freshness-dot--${freshness}`} />{' '}
+        {freshness === 'fresh' ? 'LIVE' : freshnessLabel(freshness)}
         <div className="map-controls">
           <button className="zoom" onClick={zoomIn} aria-label="Zoom in">+ Zoom In</button>
           <button className="zoom" onClick={zoomOut} aria-label="Zoom out">− Zoom Out</button>

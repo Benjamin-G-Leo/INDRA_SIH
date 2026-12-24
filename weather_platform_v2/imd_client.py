@@ -182,6 +182,18 @@ def fetch(endpoints, out_dir=RAW_DIR):
     return results
 
 
+def snapshot_time(endpoint, raw_dir=RAW_DIR):
+    """UTC time (naive) the newest snapshot of an endpoint was fetched, from its file name; None if there is none."""
+    d = os.path.join(raw_dir, endpoint)
+    files = sorted(f for f in os.listdir(d) if f.endswith(".json")) if os.path.isdir(d) else []
+    for name in reversed(files):
+        try:
+            return datetime.strptime(name[:-5], "%Y%m%dT%H%M%SZ")
+        except ValueError:
+            continue
+    return None
+
+
 def latest(endpoint, raw_dir=RAW_DIR):
     """Parsed JSON of the newest saved snapshot of an endpoint, or None."""
     d = os.path.join(raw_dir, endpoint)

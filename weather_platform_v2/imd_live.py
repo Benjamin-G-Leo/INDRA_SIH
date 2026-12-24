@@ -18,7 +18,7 @@ code accepts a bare list or a {"data": [...]} wrapper, because live responses ha
 """
 import argparse, csv, os, re
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import imd_client
 
@@ -129,8 +129,23 @@ def lookups(raw_dir):
     return state_of, coords
 
 
+MAX_AGE_HOURS = 6         # IMD stations report every 3 h: older than two report times is no longer "current"
+
+
+def reference_time(raw_dir, endpoint):
+    """When the data was fetched (snapshot file name), else now - the clock stale records are judged against."""
+    return imd_client.snapshot_time(endpoint, raw_dir) or datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def utc(iso):
+    """'2026-12-24T03:00:00+00:00' / '...+05:30' -> naive UTC datetime."""
+    d = datetime.fromisoformat(iso)
+    return (d - d.utcoffset()).replace(tzinfo=None) if d.utcoffset() is not None else d
+
+
 def convert(raw_dir=imd_client.RAW_DIR, days=5):
-    """District warnings -> list of IMD CSV rows (green / 'no warning' entries are skipped)."""
+    """District warnings -> list of IMD CSV rows (green / 'no warning' entries and days already over are skipped)."""
+    ref = reference_time(raw_dir, "districtwarning")
     state_of, coords = lookups(raw_dir)
     out, skipped = [], defaultdict(int)
     for r in rows_of(imd_client.latest("districtwarning", raw_dir)):
@@ -156,6 +171,9 @@ def convert(raw_dir=imd_client.RAW_DIR, days=5):
                     continue
                 # IMD days run from 08:30 IST; day 1 is valid from the issue time if that is later.
                 start = datetime.strptime(date, "%Y-%m-%d") + timedelta(days=day - 1, hours=3)   # 08:30 IST = 03:00 UTC
+                if start + timedelta(days=1) <= ref:
+                    skipped["warning day already over"] += 1
+                    continue
                 valid = max(start, datetime.strptime(issued[:16], "%Y-%m-%dT%H:%M")).strftime("%Y-%m-%dT%H:%M:00+00:00")
                 out.append(dict(
                     record_id=f"IMD-LIVE-{oid or district[:12]}-{date}-D{day}-{code}", event_id="", source="IMD",
@@ -230,12 +248,14 @@ def place_station(state, name, lat, lon, aws):
 
 
 def obs_row(code, state, name, lat, lon, when, hazard, severity, basis, rid_suffix, **metrics):
+    if name.isupper():
+        name = place_name(name)                     # some IMD station names arrive in capitals ('DHUBRI')
     try:
         lat, lon = f"{float(lat):.4f}", f"{float(lon):.4f}"
     except (TypeError, ValueError):
         lat = lon = ""
     row = dict(record_id=f"IMD-LIVE-OBS-{code}-{when[:10]}-{rid_suffix}"[:40], event_id="", source="IMD", record_type="observation",
-               bulletin_no=f"station {code}"[:40], issued_at=when, valid_at=when, state=state, district=name,
+               bulletin_no=f"station {code}"[:40], issued_at=when, valid_at=when, state=state, district=name,  # station name
                latitude=lat, longitude=lon, hazard_type=hazard, severity=severity,
                description=f"{hazard} observed at IMD station {name}" + (f", {state}" if state else "") + f": {basis}. "
                            "Severity estimated by INDRA from IMD thresholds (not an IMD warning).",
@@ -244,9 +264,11 @@ def obs_row(code, state, name, lat, lon, when, hazard, severity, basis, rid_suff
     return row
 
 
-def convert_observations(raw_dir=imd_client.RAW_DIR):
-    """Station observations -> 'observation' rows for hazardous weather only."""
+def convert_observations(raw_dir=imd_client.RAW_DIR, max_age_hours=MAX_AGE_HOURS):
+    """Station observations -> 'observation' rows for hazardous weather only. Readings older than max_age_hours before
+    the snapshot (or dated in the future) are dropped as stale: the dashboard must show what is happening now."""
     meta, out, skipped, aws = stations(raw_dir), [], defaultdict(int), aws_master(raw_dir)
+    ref = reference_time(raw_dir, "current_wx")
     for r in rows_of(imd_client.latest("current_wx", raw_dir)):
         code, date = field(r, "Station Id", "Station_Id"), field(r, "Date of Observation", "Date")
         if not (code and date):
@@ -255,6 +277,16 @@ def convert_observations(raw_dir=imd_client.RAW_DIR):
         state, lat, lon = place_station(state, name or field(r, "Station"), lat, lon, aws)
         hour = re.sub(r"\D", "", field(r, "Time", "Time of Observation"))[:2] or "00"
         when = f"{date}T{int(hour) % 24:02d}:00:00+00:00"
+        try:
+            age = ref - utc(when)
+        except ValueError:
+            skipped["unreadable observation time"] += 1
+            continue
+        if age > timedelta(hours=max_age_hours) or age < timedelta(hours=-1):
+            wx_, rain_ = field(r, "Weather Code"), num(field(r, "Last 24 hrs Rainfall"))
+            if (wx_.isdigit() and int(wx_) in WX_CODES) or (rain_ is not None and rain_ >= RAIN_CLASSES[-1][0]):
+                skipped[f"stale hazard reading (not within {max_age_hours:g} h of the snapshot)"] += 1   # only hazards matter
+            continue
         metrics = dict(rainfall_mm_24h=num(field(r, "Last 24 hrs Rainfall")), wind_speed_kmph=num(field(r, "Wind Speed KMPH", "Wind Speed")),
                        humidity_pct=num(field(r, "Humidity")), pressure_hpa=num(field(r, "Mean Sea Level Pressure", "M.S.L.P")))
         before = len(out)
@@ -279,6 +311,13 @@ def convert_observations(raw_dir=imd_client.RAW_DIR):
         state, name, lat, lon = meta.get(code, ("", field(r, "Station_Name"), field(r, "Latitude"), field(r, "Longitude")))
         state, lat, lon = place_station(state, name, lat, lon, aws)
         when = f"{date}T03:00:00+00:00"                                           # minimum is read at 08:30 IST
+        ref_t = reference_time(raw_dir, "cityforecastloc")
+        try:
+            if not (utc(when) - timedelta(hours=1) <= ref_t < utc(when) + timedelta(days=1)):   # valid for that IMD day only
+                skipped["stale temperature report (not today's IMD day)"] += 1
+                continue
+        except ValueError:
+            continue
         tmin, dmin = temp(field(r, "Today_Min_temp"), field(r, "Today_Min_Departure_from_Normal"))
         tmax, dmax = temp(field(r, "Today_Max_temp"), field(r, "Today_Max_Departure_from_Normal"))
         if tmax is None:
@@ -295,9 +334,9 @@ def convert_observations(raw_dir=imd_client.RAW_DIR):
     return out, dict(skipped)
 
 
-def convert_all(raw_dir=imd_client.RAW_DIR):
+def convert_all(raw_dir=imd_client.RAW_DIR, max_age_hours=MAX_AGE_HOURS):
     warnings, s1 = convert(raw_dir)
-    observations, s2 = convert_observations(raw_dir)
+    observations, s2 = convert_observations(raw_dir, max_age_hours)
     return warnings + observations, {**s1, **s2}
 
 

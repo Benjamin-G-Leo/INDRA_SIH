@@ -3,7 +3,7 @@
 import { Bot } from 'lucide-react'
 import { useState } from 'react'
 import type { Alert, Incident } from '@/lib/types'
-import { formatTimestamp, type FreshnessState } from '@/lib/utils'
+import { formatTimestamp, freshnessLabel, type FreshnessState } from '@/lib/utils'
 import Panel from './Panel'
 
 export default function AlertSystem({
@@ -17,8 +17,11 @@ export default function AlertSystem({
   onAlertClick: (incidentId: number) => void
   freshness: FreshnessState
 }) {
-  const freshnessLabel = freshness === 'updating' ? 'UPDATING' : freshness === 'fresh' ? 'FRESH' : 'STALE';
-  const [tab, setTab] = useState<'red' | 'orange' | 'yellow'>('red');
+  const label = freshnessLabel(freshness)
+  // Open on the most severe level that has alerts, so a day without Red alerts does not look empty.
+  const [tab, setTab] = useState<'red' | 'orange' | 'yellow'>(() =>
+    alerts.some(a => a.sev === 'critical') ? 'red' : alerts.some(a => a.sev === 'high') ? 'orange'
+      : alerts.some(a => a.sev === 'moderate') ? 'yellow' : 'red');
 
   const severityMap = {
     red: 'critical',
@@ -39,7 +42,7 @@ export default function AlertSystem({
       className="alerts-panel"
       action={
         <>
-          <span className={`freshness-badge freshness-${freshness}`}>{freshnessLabel}</span>
+          <span className={`freshness-badge freshness-${freshness}`}>{label}</span>
         </>
       }
     >

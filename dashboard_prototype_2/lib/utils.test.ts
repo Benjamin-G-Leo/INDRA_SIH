@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeFreshness, formatTimestamp } from '@/lib/utils'
+import { computeDataFreshness, computeFreshness, formatTimestamp } from '@/lib/utils'
 
 describe('computeFreshness', () => {
   it('returns updating when syncing is true', () => {
@@ -39,5 +39,23 @@ describe('formatTimestamp', () => {
   it('leaves non-date text unchanged', () => {
     expect(formatTimestamp('SYNTHETIC')).toBe('SYNTHETIC')
     expect(formatTimestamp('41 min ago')).toBe('41 min ago')
+  })
+})
+
+describe('computeDataFreshness', () => {
+  const now = Date.parse('2026-12-24T13:00:00Z')
+  it('is fresh when IMD data was observed within 3 hours', () => {
+    expect(computeDataFreshness('2026-12-24T12:27:44Z', false, false, now)).toBe('fresh')
+  })
+  it('is stale when the data is old, however recently the file was re-read', () => {
+    expect(computeDataFreshness('2026-12-24T08:00:00Z', false, false, now)).toBe('stale')
+    expect(computeDataFreshness('2025-09-10T00:45:00Z', false, false, now)).toBe('stale')
+    expect(computeDataFreshness(null, false, false, now)).toBe('stale')
+  })
+  it('labels generated data as sample, never as live', () => {
+    expect(computeDataFreshness('2026-12-24T12:59:00Z', true, false, now)).toBe('sample')
+  })
+  it('shows updating while a refresh runs', () => {
+    expect(computeDataFreshness('2026-12-24T12:59:00Z', false, true, now)).toBe('updating')
   })
 })

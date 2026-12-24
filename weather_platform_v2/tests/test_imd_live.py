@@ -23,9 +23,10 @@ AWS = [{"DISTRICT": "ADILABAD", "STATE": "TELANGANA", "Latitude": "19.66", "Long
        {"DISTRICT": "ADILABAD", "STATE": "TELANGANA", "Latitude": "19.70", "Longitude": "78.57"}]
 
 
-def snapshot(raw, endpoint, payload):
+def snapshot(raw, endpoint, payload, stamp="20261224T060000Z"):
+    """Save a fake snapshot; the file name is the fetch time stale records are judged against."""
     os.makedirs(os.path.join(raw, endpoint), exist_ok=True)
-    with open(os.path.join(raw, endpoint, "20261224T060000Z.json"), "w") as f: json.dump(payload, f)
+    with open(os.path.join(raw, endpoint, f"{stamp}.json"), "w") as f: json.dump(payload, f)
 
 
 class Convert(unittest.TestCase):
@@ -120,9 +121,10 @@ class Observations(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(); raw = cls.tmp.name
-        snapshot(raw, "current_wx", CURRENT_WX); snapshot(raw, "cityforecast_mapping", CITY_MAPPING)
-        snapshot(raw, "cityforecastloc", CITY_FORECAST); snapshot(raw, "aws_data_mapping", AWS_MASTER)
-        cls.rows, cls.skipped = imd_live.convert_observations(raw)
+        T = "20261224T130000Z"          # fetched at 13:00 UTC: all sample readings (03-12 UTC) are current
+        snapshot(raw, "current_wx", CURRENT_WX, T); snapshot(raw, "cityforecast_mapping", CITY_MAPPING, T)
+        snapshot(raw, "cityforecastloc", CITY_FORECAST, T); snapshot(raw, "aws_data_mapping", AWS_MASTER, T)
+        cls.rows, cls.skipped = imd_live.convert_observations(raw, max_age_hours=12)   # keep the 03 UTC readings
 
     @classmethod
     def tearDownClass(cls): cls.tmp.cleanup()
@@ -163,6 +165,55 @@ class Observations(unittest.TestCase):
         self.assertEqual(states["Mukteshwar"], "Uttarakhand")
         self.assertNotIn("Banasthali Vidyapeeth", states)                                 # no location -> rejected, logged
         self.assertTrue(all("not an IMD warning" in a["text"] for a in ds["alerts"]))
+
+
+class Freshness(unittest.TestCase):
+    """The dashboard must show what is happening now, never old IMD records."""
+    def test_old_observations_are_dropped(self):
+        with tempfile.TemporaryDirectory() as raw:
+            snapshot(raw, "current_wx", CURRENT_WX, "20261224T220000Z")        # fetched 22:00 UTC the same day
+            snapshot(raw, "cityforecast_mapping", CITY_MAPPING, "20261224T220000Z")
+            rows, skipped = imd_live.convert_observations(raw, max_age_hours=12)
+        self.assertEqual({r["district"] for r in rows}, {"Agartala"})          # only the 12:00 reading is < 12 h old
+        self.assertEqual(sum(v for k, v in skipped.items() if k.startswith("stale")), 3)   # Mandi's haze is not a hazard
+
+    def test_future_dated_and_yesterdays_temperatures_dropped(self):
+        with tempfile.TemporaryDirectory() as raw:
+            snapshot(raw, "current_wx", CURRENT_WX, "20261224T050000Z")         # 09 and 12 UTC readings are "future"
+            snapshot(raw, "cityforecastloc", CITY_FORECAST, "20261225T040000Z")  # 24 Dec temperatures are a day old
+            snapshot(raw, "cityforecast_mapping", CITY_MAPPING, "20261224T050000Z")
+            rows, skipped = imd_live.convert_observations(raw)        # default window (6 h)
+        self.assertEqual({r["district"] for r in rows}, {"Amritsar", "Banasthali Vidyapeeth"})
+        self.assertEqual(skipped.get("stale temperature report (not today's IMD day)"), 2)
+
+    def test_default_window_is_six_hours(self):
+        with tempfile.TemporaryDirectory() as raw:
+            snapshot(raw, "current_wx", CURRENT_WX, "20261224T123000Z")         # 12:30 UTC: 03 UTC fog is 9.5 h old
+            snapshot(raw, "cityforecast_mapping", CITY_MAPPING, "20261224T123000Z")
+            rows, _ = imd_live.convert_observations(raw)
+        self.assertEqual({r["district"] for r in rows}, {"Mukteshwar", "Agartala"})   # 09 and 12 UTC readings only
+
+    def test_capitalised_station_names_are_tidied(self):
+        row = imd_live.obs_row("1", "Assam", "DHUBRI", "26.0", "89.9", "2026-12-24T12:00:00+00:00", "Fog", "Yellow", "fog", "WX45")
+        self.assertEqual(row["district"], "Dhubri")
+
+    def test_warning_days_already_over_are_dropped(self):
+        with tempfile.TemporaryDirectory() as raw:
+            snapshot(raw, "districtwarning", DISTRICT_WARNINGS, "20261226T040000Z")   # two days after issue
+            snapshot(raw, "state_district_rainfall_forecast", RAINFALL_FORECAST, "20261226T040000Z")
+            rows, skipped = imd_live.convert(raw)
+        self.assertEqual([(r["district"], r["hazard_type"]) for r in rows], [("Adilabad", "Very Heavy Rainfall")])  # day 3 only
+        self.assertEqual(skipped["warning day already over"], 5)
+
+    def test_dataset_carries_data_time(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "i.csv"), "w") as f: f.write("record_id,source,text\n")
+            with open(os.path.join(tmp, "p.csv"), "w") as f: f.write("record_id,source,text,posted_at\n")
+            db = os.path.join(tmp, "e.db")
+            subprocess.run([sys.executable, os.path.join(ROOT, "ingest.py"), "--reset", "--imd", os.path.join(tmp, "i.csv"),
+                            "--public", os.path.join(tmp, "p.csv"), "--db", f"sqlite:///{db}"], capture_output=True, check=True, cwd=ROOT)
+            ds = X.build(sqlite3.connect(db), use_model=False, imd_only=True, data_as_of="2026-12-24T12:27:44Z")
+        self.assertEqual((ds["dataAsOf"], ds["incidents"], ds["alerts"]), ("2026-12-24T12:27:44Z", [], []))   # an all-clear
 
 
 class Robustness(unittest.TestCase):

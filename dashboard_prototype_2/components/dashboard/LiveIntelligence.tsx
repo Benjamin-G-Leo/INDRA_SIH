@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react'
 import type { Incident } from '@/lib/types'
-import { type FreshnessState } from '@/lib/utils'
+import { freshnessLabel, type FreshnessState } from '@/lib/utils'
 import IntelligenceMap from './IntelligenceMap'
 import type { FilterState } from './FilterToolbar'
 import SelectedIncidentReport from './SelectedIncidentReport'
@@ -35,7 +35,7 @@ export default function LiveIntelligence({
 
   const selected = incidents.find(i => i.id === selectedId) ?? null
 
-  const freshnessLabel = freshness === 'updating' ? 'UPDATING' : freshness === 'fresh' ? 'FRESH' : 'STALE';
+  const label = freshnessLabel(freshness)
 
   return (
     <div className="live-intelligence">
@@ -43,12 +43,13 @@ export default function LiveIntelligence({
         title="Live incident intelligence map"
         eyebrow="GEOMAP · INDIA / REAL-TIME"
         className="map-panel"
-        action={<span className={`freshness-badge freshness-${freshness}`}>{freshnessLabel}</span>}
+        action={<span className={`freshness-badge freshness-${freshness}`}>{label}</span>}
       >
         <IntelligenceMap
           incidents={incidents}
           selectedId={selectedId}
           onSelect={handleSelect}
+          freshness={freshness}
         />
       </Panel>
       <Panel

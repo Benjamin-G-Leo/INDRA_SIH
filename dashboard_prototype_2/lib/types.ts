@@ -174,6 +174,8 @@ export interface CanonicalAlert {
 export interface PrototypeDataset {
   schemaVersion: string
   generatedAt: string
+  /** When the source data was observed/fetched (live mode); older files may lack it. */
+  dataAsOf?: string | null
   incidents: CanonicalIncident[]
   sourceRecords: SourceRecord[]
   alerts: CanonicalAlert[]

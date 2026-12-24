@@ -10,6 +10,7 @@ IMD district warning or a hazardous IMD station observation (fog, hail, thunders
 The synthetic demo (weather_platform.db) is left untouched.
 """
 import argparse, os, subprocess, sys
+from datetime import datetime, timedelta, timezone
 
 import imd_client, imd_live
 
@@ -30,6 +31,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Refresh the dashboard from the live IMD API")
     ap.add_argument("--offline", action="store_true", help="reuse the newest saved snapshots instead of calling IMD")
     ap.add_argument("--out", default=DASHBOARD_JSON)
+    ap.add_argument("--max-age-hours", type=float, default=imd_live.MAX_AGE_HOURS,
+                    help="drop observations older than this, and refuse to publish a snapshot older than this")
     a = ap.parse_args(argv)
 
     if not a.offline:
@@ -40,12 +43,20 @@ def main(argv=None):
         if all(res.startswith("ERROR") for ep, res in results.items() if ep in ("current_wx", "districtwarning")):
             raise SystemExit("neither observations nor warnings could be fetched - nothing to update (fix the error above, or use --offline)")
 
-    print("2. converting warnings and hazardous station observations")
-    rows, skipped = imd_live.convert_all()
+    as_of = max(t for t in (imd_client.snapshot_time(ep) for ep in ("current_wx", "districtwarning")) if t) \
+        if any(imd_client.snapshot_time(ep) for ep in ("current_wx", "districtwarning")) else None
+    if as_of is None:
+        raise SystemExit("no IMD snapshot saved yet - run without --offline")
+    if datetime.now(timezone.utc).replace(tzinfo=None) - as_of > timedelta(hours=a.max_age_hours):
+        raise SystemExit(f"newest IMD snapshot is from {as_of:%d %b %H:%M} UTC, older than {a.max_age_hours:g} h - "
+                         "not publishing stale data; fetch again (needs a valid token)")
+
+    print(f"2. converting warnings and hazardous station observations (data as of {as_of:%d %b %Y %H:%M} UTC)")
+    rows, skipped = imd_live.convert_all(max_age_hours=a.max_age_hours)
     imd_live.write(rows)
     print(f"  {len(rows)} rows" + (f" (skipped {skipped})" if skipped else ""))
     if not rows:
-        raise SystemExit("no warnings or hazardous observations in the snapshot - the dashboard file was not changed")
+        print("  no active warnings or hazardous observations - publishing an empty (all-clear) dataset")
 
     os.makedirs(os.path.dirname(NO_POSTS), exist_ok=True)
     with open(NO_POSTS, "w", encoding="utf-8") as f:
@@ -54,7 +65,8 @@ def main(argv=None):
     print("3. cleaning and loading (live database)")
     run("ingest.py", "--reset", "--imd", imd_live.OUT, "--public", NO_POSTS, "--db", f"sqlite:///{LIVE_DB}")
     print("4. exporting the dashboard file")
-    run("export_dashboard.py", "--db", LIVE_DB, "--out", a.out, "--imd-only", "--no-model")
+    run("export_dashboard.py", "--db", LIVE_DB, "--out", a.out, "--imd-only", "--no-model",
+        "--data-as-of", as_of.strftime("%Y-%m-%dT%H:%M:%SZ"))
     print("done - reload the dashboard")
 
 

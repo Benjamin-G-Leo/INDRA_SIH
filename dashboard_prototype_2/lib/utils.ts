@@ -10,7 +10,7 @@ export function isImdOnly(source: string, reports: number, confidence: number): 
   return confidence === 0 && reports > 0 && (source === 'imd_api' || source.endsWith('_imd'))
 }
 
-export type FreshnessState = 'fresh' | 'stale' | 'updating'
+export type FreshnessState = 'fresh' | 'stale' | 'updating' | 'sample'
 
 export function formatIST(date: Date): string {
   const formatter = new Intl.DateTimeFormat('en-IN', {
@@ -24,6 +24,27 @@ export function formatIST(date: Date): string {
     hour12: false,
   })
   return formatter.format(date).toUpperCase() + ' IST'
+}
+
+/** Data is "fresh" only if the IMD data behind it was observed recently - not merely because the file was re-read. */
+export const DATA_STALE_AFTER_MS = 3 * 60 * 60 * 1000
+
+export function computeDataFreshness(
+  dataAsOf: string | null,
+  isSample: boolean,
+  syncing: boolean,
+  nowMs: number = Date.now(),
+  staleAfterMs: number = DATA_STALE_AFTER_MS,
+): FreshnessState {
+  if (syncing) return 'updating'
+  if (isSample) return 'sample'
+  const t = dataAsOf ? Date.parse(dataAsOf) : NaN
+  if (Number.isNaN(t)) return 'stale'
+  return nowMs - t > staleAfterMs ? 'stale' : 'fresh'
+}
+
+export function freshnessLabel(state: FreshnessState): string {
+  return { fresh: 'FRESH', stale: 'STALE DATA', updating: 'UPDATING', sample: 'SAMPLE DATA' }[state]
 }
 
 export function computeFreshness(

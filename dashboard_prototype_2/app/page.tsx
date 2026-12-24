@@ -7,10 +7,10 @@ import { useSharedFilters } from '@/components/dashboard/FilterContext'
 import KPISection from '@/components/dashboard/KPISection'
 import LiveIntelligence from '@/components/dashboard/LiveIntelligence'
 import AlertSystem from '@/components/dashboard/AlertSystem'
-import { computeFreshness, type FreshnessState } from '@/lib/utils'
+import { computeDataFreshness, type FreshnessState } from '@/lib/utils'
 
 export default function HomePage() {
-  const { filters, setFilter, reset, filteredIncidents, filteredAlerts, loading, error, refresh } = useSharedFilters()
+  const { filters, setFilter, reset, filteredIncidents, filteredAlerts, loading, error, refresh, dataAsOf, isSample } = useSharedFilters()
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [currentTime, setCurrentTime] = useState<Date | null>(null)
   const [lastSync, setLastSync] = useState<Date | undefined>(undefined)
@@ -21,7 +21,9 @@ export default function HomePage() {
   }, [])
   const [syncing, setSyncing] = useState<boolean>(false)
 
-  const freshness: FreshnessState = computeFreshness(lastSync, syncing)
+  // Freshness is judged on when IMD observed the data, not on when the file was last re-read.
+  const freshness: FreshnessState = computeDataFreshness(dataAsOf, isSample, syncing, currentTime?.getTime())
+  const dataTime = dataAsOf ? new Date(dataAsOf) : undefined
 
   // 1-second IST clock
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function HomePage() {
   if (loading) {
     return (
       <main className="dashboard" id="main-content">
-        <Topbar currentTime={currentTime} lastSync={lastSync} freshness={freshness} syncing={syncing} onRefresh={onRefresh} />
+        <Topbar currentTime={currentTime} lastSync={dataTime} freshness={freshness} syncing={syncing} onRefresh={onRefresh} />
         <div className="loading">Loading incident data…</div>
       </main>
     )
@@ -65,7 +67,7 @@ export default function HomePage() {
   if (error) {
     return (
       <main className="dashboard" id="main-content">
-        <Topbar currentTime={currentTime} lastSync={lastSync} freshness={freshness} syncing={syncing} onRefresh={onRefresh} />
+        <Topbar currentTime={currentTime} lastSync={dataTime} freshness={freshness} syncing={syncing} onRefresh={onRefresh} />
         <div className="error">Failed to load incident data: {error.message}</div>
       </main>
     )
@@ -75,7 +77,7 @@ export default function HomePage() {
     <main className="dashboard" id="main-content">
       <Topbar
         currentTime={currentTime}
-        lastSync={lastSync}
+        lastSync={dataTime}
         freshness={freshness}
         syncing={syncing}
         onRefresh={onRefresh}

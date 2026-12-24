@@ -1,5 +1,14 @@
 # Changelog
 
+## Pass 5 - live status, not old records
+- **Fixed:** the hosted dashboard showed the 29 Oct synthetic sample (incidents dated 2022-2025, labelled IMD-verified)
+  under FRESH / LIVE badges that only meant "file re-read". It now shows today's live IMD data.
+- **Added:** stale-data guards - station readings older than 6 h dropped, temperature reports valid for their IMD day
+  only, finished warning days dropped, no publishing of a snapshot older than 6 h, empty all-clear dataset on quiet days;
+  `dataAsOf` in the dataset; dashboard freshness (FRESH / STALE DATA / SAMPLE DATA) and "Last updated" now use the data's
+  own time; the map's LIVE label follows it; the alert stream opens on the most severe level that has alerts.
+- **Fixed:** capitalised IMD station names (DHUBRI); `datetime.utcnow()` deprecation. 41 Python + 18 dashboard tests.
+
 ## Pass 4 - live IMD API
 - **Added:** `imd_client.py` (key + JWT auth, clear errors for key/token/IP problems, raw snapshots), `imd_live.py`
   (district warnings -> pipeline rows), `update_live.py` (fetch -> clean -> dashboard), 6 tests on documented samples.

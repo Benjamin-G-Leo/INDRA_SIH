@@ -17,6 +17,10 @@ type FilterContextValue = {
   error: Error | null
   /** Dataset timestamp written by the pipeline (ISO), once loaded. */
   generatedAt: string | null
+  /** When the data behind the dashboard was observed (ISO); null if unknown. */
+  dataAsOf: string | null
+  /** True when every incident is generated sample data, so the dashboard must not present it as live. */
+  isSample: boolean
   /** Newest public-report timestamp in the whole dataset (ISO). The analysis charts end here, not at the wall clock. */
   latestReportAt: string | null
   /** Re-reads the dataset file without showing the loading screen. Resolves when done. */
@@ -29,6 +33,8 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
   const [filters, setFilter, reset] = useFilterState()
   const [data, setData] = useState<{ incidents: Incident[]; alerts: Alert[]; sourceRecords: SourceRecord[] } | null>(null)
   const [generatedAt, setGeneratedAt] = useState<string | null>(null)
+  const [dataAsOf, setDataAsOf] = useState<string | null>(null)
+  const [isSample, setIsSample] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<Error | null>(null)
 
@@ -44,6 +50,9 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
         sourceRecords: dataset.sourceRecords,
       })
       setGeneratedAt(dataset.generatedAt)
+      const newest = dataset.incidents.reduce<string | null>((m, i) => (m === null || i.updatedAt > m ? i.updatedAt : m), null)
+      setDataAsOf(dataset.dataAsOf ?? newest)
+      setIsSample(dataset.incidents.length > 0 && dataset.incidents.every(i => i.isSynthetic))
       hasData.current = true
       setError(null)
     } catch (err) {
@@ -95,6 +104,8 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
         loading,
         error,
         generatedAt,
+        dataAsOf,
+        isSample,
         latestReportAt,
         refresh: load,
       }}

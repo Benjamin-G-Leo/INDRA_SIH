@@ -167,8 +167,14 @@ python imd_client.py login                # account owner types the portal passw
 python imd_client.py check                # says exactly what is wrong: key, token or IP (and shows the IP IMD sees)
 python update_live.py                     # fetch -> clean -> weather_live.db -> dashboard file (real IMD data only)
 ```
-`update_live.py` overwrites `dashboard_prototype_2/public/data/indra-dataset.json`; commit it only if the hosted demo should
-show live data. Use `--offline` to rebuild from the last saved IMD snapshots without calling IMD.
+`update_live.py` overwrites `dashboard_prototype_2/public/data/indra-dataset.json`; commit and push it to update the hosted
+dashboard. Use `--offline` to rebuild from the last saved IMD snapshots without calling IMD.
+
+**Only current data is shown.** A station reading older than 6 hours (two IMD report times) is dropped, temperature
+reports count only for their own IMD day, warning days that are over are dropped, and `update_live.py` refuses to publish
+a snapshot older than 6 hours. A quiet day publishes an empty, all-clear dataset instead of leaving old incidents up.
+The dashboard judges freshness by when IMD observed the data (`dataAsOf`), not by when the page re-read the file: it says
+**FRESH / LIVE** for data under 3 hours old, **STALE DATA** after that, and **SAMPLE DATA** for the generated demo set.
 
 **What comes through today.** On 24 Dec 2026 the key, token and IP were accepted. `current_wx` (399 stations),
 `cityforecastloc` and the station lists work; the official warning endpoints (`districtwarning` and others) return HTTP
@@ -326,7 +332,7 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 | Pipeline | Corrected IMD bulletins are not applied as updates; the first version wins | Corrections ignored |
 | Pipeline | MySQL support is implemented but never tested against a live server | Unknown |
 | IMD API | `districtwarning`, `state_district_rainfall_forecast`, `aws_data`, both nowcasts, the rainfall, basin, port and sea endpoints return HTTP 500 (IMD server side; tested 24 Dec 2026). `cyclonetrack` and `cyclonecou` return 403 (no access for this account); `cyclonewind` returns 404 | No official colour-coded warnings yet: live mode uses station observations (`current_wx`, `cityforecastloc`). The warning code path is ready and is used automatically once IMD serves it |
-| IMD API | The login token (JWT) expires after about 1 hour and comes from a teammate's portal account | Every live refresh needs a fresh token; no unattended updates |
+| IMD API | The login token (JWT) expires after about 1 hour and comes from a teammate's portal account | Every live refresh needs a fresh token, so the site cannot refresh itself and goes STALE DATA 3 hours after the last run |
 | IMD API | The API key is bound to one static IP. The current key is for this Mac's home IP (`110.226.112.4`), which can change; Vercel has no fixed IP | Calls fail after an IP change until a key for the new IP is made; live fetching must run on the registered machine |
 | IMD live | Stations IMD lists without a state or coordinates (on 24 Dec: Banasthali Vidyapeeth) are rejected and logged | A few observations lost |
 | IMD live | Severity of observation-based incidents is INDRA's estimate from IMD thresholds, not an IMD warning colour | Said so in every alert; may differ from IMD's own warnings |
@@ -339,7 +345,7 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 - **The classifier only picks a hazard.** It does not decide whether a post is real; spam and relevance filters run first for that.
 - **Hand-written test set is small** (113 posts) and was written alongside the generator. A blind set from a teammate would be a fairer test.
 - **Model files are pickles.** Only load model files you trained yourself.
-- **The hosted dashboard shows whatever dataset is committed.** By default that is the synthetic sample (2022-2025, nearly every incident IMD-verified because the generator makes a bulletin for almost every event). Live IMD data appears only after `update_live.py` is run on the registered machine and the result is committed; Vercel cannot call IMD itself.
+- **The hosted dashboard is only as current as the last live run.** It shows IMD data from the last time `update_live.py` was run on the registered machine and pushed; Vercel cannot call IMD itself. After 3 hours without a run, the dashboard says STALE DATA rather than pretending to be live. (The generated 2022-2025 sample is labelled SAMPLE DATA if it is ever loaded again.)
 
 ## Roadmap
 

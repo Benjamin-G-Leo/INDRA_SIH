@@ -58,6 +58,8 @@
 .freshness-fresh { background:var(--low-bg);color:var(--green); }
 .freshness-updating { background:var(--moderate-bg);color:var(--amber); }
 .freshness-stale { background:var(--critical-bg);color:var(--red); }
+.freshness-sample { background:var(--info-bg);color:var(--text-secondary); }
+.freshness-dot--sample { background:var(--text-muted); }
 .theme-toggle{border:1px solid var(--border);background:transparent;color:var(--amber);padding:7px 8px;display:grid;place-items:center;height:32px}
 .theme-toggle:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
