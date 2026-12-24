@@ -321,3 +321,8 @@ A 9-page PDF report covering the pipeline review, the ML classifier, the dashboa
 ## Team
 
 A team project for Smart India Hackathon. See the [contributors](https://github.com/Benjamin-G-Leo/INDRA_SIH/graphs/contributors).
+
+## License
+
+**All rights reserved by the team.** You're welcome to read the code, but you may not copy, reuse, modify or deploy it without
+written permission from every member. Smart India Hackathon's own rules come first. See [LICENSE](LICENSE).
