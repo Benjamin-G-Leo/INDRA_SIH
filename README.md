@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.svg" width="88" alt="A storm cloud over a radar pulse">
+
 # INDRA
 
 **India's National Disaster Risk Analysis Platform<br>Spots weather disasters early, checks them against official bulletins and shows them on a live map.**
@@ -10,7 +12,7 @@
 ![Next.js](https://img.shields.io/badge/Next.js-dashboard-000000?logo=nextdotjs&logoColor=white)
 ![Status](https://img.shields.io/badge/Status-working_prototype-F59E0B)
 
-[**Live demo**](https://indra-dashboard-zeta.vercel.app) · [**How it works**](#how-it-works) · [**Results**](#results) · [**Quick start**](#quick-start) · [**Limitations**](#known-bugs-and-limitations) · [**Report (PDF)**](Project%20Report/INDRA_Session_Report.pdf)
+[**Live demo**](https://indra-dashboard-zeta.vercel.app) · [**How it works**](#how-it-works) · [**The logic**](#the-logic) · [**Results**](#results) · [**Quick start**](#quick-start) · [**Limitations**](#known-bugs-and-limitations) · [**Report (PDF)**](Project%20Report/INDRA_Session_Report.pdf)
 
 <a href="https://indra-dashboard-zeta.vercel.app"><img src="docs/screenshots/dashboard.jpg" width="820" alt="INDRA dashboard: map of India with incidents, key figures and an alert stream"></a>
 
@@ -53,6 +55,40 @@ flowchart TB
 4. **Classify** each post into one of 23 hazard types (rule-based tagger plus a machine-learning model).
 5. **Verify** by scoring credibility and counting independent corroborating reports.
 6. **Act** - show confirmed incidents on the dashboard and alert emergency services (alerting is planned).
+
+## The logic
+
+**Is it spam?** Each post collects points for signs such as shortened links, promotional phrases, phone numbers and too many
+hashtags. Too many points and it's rejected, with the reason saved.
+
+**Is it about real weather?** Weather and impact words count for it. Figurative uses count against it, such as a "storm" of
+runs in a cricket match.
+
+**Is it a repeat?** Posts are compared for identical text, then for how many words they share. Near-copies are removed.
+
+**Which hazard?** Rules look for known words in English, Hindi and Hinglish. If none match, the machine-learning model decides.
+
+**Can it be trusted?** Each post gets a score from 0 to 1:
+
+| Starting trust | Then add or subtract |
+|---|---|
+| News 0.75 · citizen app 0.55 · Facebook 0.45 · X 0.40 · YouTube 0.30 · WhatsApp forward 0.25 | **+** exact location, photo or video, a measurement, a large following, and up to 0.20 for other people reporting the same thing<br>**−** weak evidence that it's about weather |
+
+**Is it one event?** Posts about the same hazard in the same state are joined into one incident until there's a 6-hour gap. A
+matching IMD bulletin verifies it and sets its severity.
+
+## Why these tools
+
+| Technology | What it does here | Why it fits |
+|---|---|---|
+| **Python** | The data pipeline and model | The usual choice for data work, with machine-learning libraries to match |
+| **scikit-learn** | The hazard classifier | Trains in moments on an ordinary laptop, with no GPU |
+| **TF-IDF + logistic regression** | The model itself | Matching on pieces of words copes with typos and Hinglish, and the results are easy to inspect |
+| **SQLite** | Stores clean data | A single file with no setup; MySQL is available for a shared database |
+| **Next.js + React** | The dashboard | Splits a busy screen into parts that update together when a filter changes |
+| **TypeScript** | Dashboard code | The pipeline and dashboard share one agreed data format, and types enforce it |
+| **Tailwind CSS** | Styling | Consistent light and dark themes |
+| **Vercel** | Hosting | Publishes the dashboard on every push |
 
 ## Results
 
@@ -153,6 +189,48 @@ Still demonstration values: the KPI change percentages (for example +12.8%), the
 | [`weather_platform/`](weather_platform/) | First version of the pipeline, kept unchanged for reference. |
 | [`dashboard_prototype_2/`](dashboard_prototype_2/) | **Current dashboard** (Next.js): map, KPI cards, alerts and analysis. Reads the JSON exported by the pipeline. |
 | [`Project Report/`](Project%20Report/) | PDF report of the data-pipeline and ML work. |
+
+## What each file does
+
+<details>
+<summary><b>Data pipeline, in <code>weather_platform_v2/</code></b></summary>
+
+| File | What it does |
+|---|---|
+| [`generate_dataset.py`](weather_platform_v2/generate_dataset.py) | Creates the realistic, messy sample data |
+| [`ingest.py`](weather_platform_v2/ingest.py) | Runs the whole pipeline, from raw files to database |
+| [`processing.py`](weather_platform_v2/processing.py) | The steps themselves: parsing, checks, filters, duplicates, hazard rules and trust scores |
+| [`lexicons.py`](weather_platform_v2/lexicons.py) | Hazards, Indian places, alternative spellings and keywords |
+| [`db.py`](weather_platform_v2/db.py) | Lets the same code use SQLite or MySQL |
+| [`hazard_model.py`](weather_platform_v2/hazard_model.py) | The text model |
+| [`train_classifier.py`](weather_platform_v2/train_classifier.py) | Trains the model and compares it with the rules |
+| [`export_dashboard.py`](weather_platform_v2/export_dashboard.py) | Groups posts into incidents and writes the dashboard's data file |
+| [`test_pipeline.py`](weather_platform_v2/tests/test_pipeline.py), [`test_export.py`](weather_platform_v2/tests/test_export.py) | 19 tests |
+| [`hand_labeled.csv`](weather_platform_v2/tests/hand_labeled.csv) | 113 hand-written posts for a fairer accuracy score |
+
+</details>
+
+<details>
+<summary><b>Dashboard, in <code>dashboard_prototype_2/</code></b></summary>
+
+| File | What it does |
+|---|---|
+| [`page.tsx`](dashboard_prototype_2/app/page.tsx), [`page.tsx`](dashboard_prototype_2/app/analysis/page.tsx) | The home and analysis pages |
+| [`page.tsx`](dashboard_prototype_2/app/help/page.tsx), [`page.tsx`](dashboard_prototype_2/app/privacy/page.tsx) | Help and privacy pages |
+| [`LiveIntelligence.tsx`](dashboard_prototype_2/components/dashboard/LiveIntelligence.tsx), [`IntelligenceMap.tsx`](dashboard_prototype_2/components/dashboard/IntelligenceMap.tsx) | The map panel, and the map of India |
+| [`SelectedIncidentReport.tsx`](dashboard_prototype_2/components/dashboard/SelectedIncidentReport.tsx) | Drills down from state to district to incident |
+| [`AlertSystem.tsx`](dashboard_prototype_2/components/dashboard/AlertSystem.tsx), [`KPISection.tsx`](dashboard_prototype_2/components/dashboard/KPISection.tsx) | The alert stream and key figures |
+| [`AnalysisView.tsx`](dashboard_prototype_2/components/dashboard/AnalysisView.tsx), [`Charts.tsx`](dashboard_prototype_2/components/dashboard/Charts.tsx) | The analysis page and its charts |
+| [`FilterToolbar.tsx`](dashboard_prototype_2/components/dashboard/FilterToolbar.tsx), [`FilterContext.tsx`](dashboard_prototype_2/components/dashboard/FilterContext.tsx), [`SearchableSelect.tsx`](dashboard_prototype_2/components/dashboard/SearchableSelect.tsx) | Filters |
+| [`Navigation.tsx`](dashboard_prototype_2/components/dashboard/Navigation.tsx), [`Topbar.tsx`](dashboard_prototype_2/components/dashboard/Topbar.tsx), [`Panel.tsx`](dashboard_prototype_2/components/dashboard/Panel.tsx), [`ThemeProvider.tsx`](dashboard_prototype_2/components/dashboard/ThemeProvider.tsx), [`SystemHealth.tsx`](dashboard_prototype_2/components/dashboard/SystemHealth.tsx) | Page frame, themes and the demo health panel |
+| [`data-source.ts`](dashboard_prototype_2/lib/data-source.ts) | Loads the data file and converts it for the dashboard |
+| [`types.ts`](dashboard_prototype_2/lib/types.ts) | The shape of the data |
+| [`geo.ts`](dashboard_prototype_2/lib/geo.ts), [`boundaries.ts`](dashboard_prototype_2/lib/boundaries.ts) | Map positions and state borders |
+| [`utils.ts`](dashboard_prototype_2/lib/utils.ts) | Time and formatting helpers |
+| [`data.ts`](dashboard_prototype_2/lib/data.ts) | Older built-in sample data and the incident stages |
+| [`indra-dataset.json`](dashboard_prototype_2/public/data/indra-dataset.json) | The incidents shown on the dashboard |
+
+</details>
 
 ## Technical details
 
