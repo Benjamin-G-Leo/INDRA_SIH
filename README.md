@@ -190,7 +190,7 @@ tested and is used automatically once IMD serves it.
 Incidents built only from IMD data (no public posts linked) show "IMD / official warning" instead of an AI confidence
 score, and observation-based alerts state that their level is INDRA's estimate.
 
-**Live:** <https://indra-dashboard-zeta.vercel.app>. Hosted on Vercel from the `dashboard_prototype_2/` folder and linked to this repository. The site serves the committed `public/data/indra-dataset.json`; to update it, run `export_dashboard.py`, then commit and push. Vercel installs with `npm ci` (set in the project settings) because the repo also contains an out-of-date `pnpm-lock.yaml`.
+**Live:** <https://indra-dashboard-zeta.vercel.app>. Hosted on Vercel from the `dashboard_prototype_2/` folder and linked to this repository. The site serves the committed `public/data/indra-dataset.json`; to update it, run `export_dashboard.py`, then commit and push. Vercel installs with `npm ci` (set in the project settings).
 
 - **Home:** filter toolbar, a live intelligence map of India (markers coloured by IMD severity), an incident report panel that drills from state to district to incident, KPI cards, and a red/orange/yellow alert stream.
 - **Analysis:** reports over time (1H to 1Y), incidents by type and state, reports by source, top incidents by confidence, and reliability figures.
@@ -213,7 +213,7 @@ See the [full home page](Project%20Report/screenshots/dashboard_home.png), or th
 
 Current export: 60 incidents, 59 alerts, 885 source records, all marked synthetic. Options (`--max-incidents`, `--gap-hours`, `--window-hours`, `--no-model`) are described in the [pipeline README](weather_platform_v2/README.md).
 
-Still demonstration values: the KPI change percentages (for example +12.8%), the System Health panel, and the fixed "Source consensus: Medium" label on incident cards.
+Still demonstration values, kept on purpose: the KPI change percentages (for example +12.8%) and the System Health panel. The source consensus on incident cards is measured (High for 3+ independent platforms, Medium for 2, Low otherwise; "IMD only" for incidents with no public reports).
 
 ## Repository layout
 
@@ -320,13 +320,7 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 
 | Where | Bug | Effect |
 |---|---|---|
-| Dashboard | KPI change figures (for example "+12.8%") and the System Health panel are hard-coded | Shown as demo values, not measurements |
-| Dashboard | "Source consensus: Medium" on every incident card is a fixed placeholder in `lib/data-source.ts` | Not a measured value |
-| Dashboard | The floating "?" help button overlaps page content (alert tabs, timestamps) | Minor visual issue |
-| Dashboard | The donut total ("719 TOTAL REPORTS") renders below the ring instead of inside it | Minor visual issue |
-| Dashboard | `useFilterState` in `FilterContext.tsx` duplicates `useFilters` in `FilterToolbar.tsx` | Dead duplicate code |
-| Dashboard repo | `pnpm-lock.yaml` is out of date next to `package-lock.json` (a default Vercel install fails on it) | Worked around with `npm ci` in the Vercel project settings; deleting the pnpm lockfile is the proper fix |
-| Dashboard repo | `dashboard_prototype_2/` still tracks 14 development scratch files not covered by its ignore rules (`build*.txt`, `final_build*.txt`, `debug_read*.js`, `build_page.py`, `write_script.py`, `_find_close.py`, `line103.txt`, `tsc-output.txt`) | Repo clutter only. The `fix*` scripts, screenshots, `__pycache__` and `tsconfig.tsbuildinfo` are now ignored and untracked |
+| Dashboard | KPI change figures (for example "+12.8%") and the System Health panel are hard-coded (kept on purpose for the demo) | Shown as demo values, not measurements |
 | Pipeline | About 12 genuine posts per 5,000 are wrongly rejected, mostly ones that describe an event without any weather word | Small data loss |
 | Pipeline | Duplicate detection works within one batch only | Reposts arriving in a later run are not caught |
 | Pipeline | Corrected IMD bulletins are not applied as updates; the first version wins | Corrections ignored |

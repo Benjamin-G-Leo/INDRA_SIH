@@ -301,11 +301,11 @@ export default function AnalysisView() {
               </div>
               <div className="consensus-row">
                 <span className="eyebrow">CONSENSUS LEVEL</span>
-                <b className="green">{summary.level}</b>
+                <b className="green">{summary.reports > 0 ? summary.level : 'No public reports'}</b>
               </div>
               <div className="consensus-row">
                 <span className="eyebrow">RELIABILITY INDEX</span>
-                <b>{summary.reliability.toFixed(1)} / 100</b>
+                <b>{summary.reports > 0 ? `${summary.reliability.toFixed(1)} / 100` : 'Not measured (no public reports)'}</b>
               </div>
               <div className="consensus-note">
                 <p>

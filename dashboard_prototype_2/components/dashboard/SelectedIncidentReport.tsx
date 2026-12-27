@@ -259,7 +259,7 @@ export default function SelectedIncidentReport({
                       <small>{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'IMD BULLETIN DAYS' : 'REPORTS ANALYZED'}</small>
                     </div>
                     <div className="ai-metric">
-                      <b className="green">{inc.consensus}</b>
+                      <b className="green">{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'IMD only' : `${inc.consensus} · ${inc.independentSources}`}</b>
                       <small>SOURCE CONSENSUS</small>
                     </div>
                   </div>

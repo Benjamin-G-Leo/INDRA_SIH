@@ -24,7 +24,7 @@ export function Bars({ data, color = 'cyan', suffix = '' }: { data: [string, num
 export function Donut({ data }: { data: (string | number)[][] }) {
   const total = data.reduce((s, [, v]) => s + Number(v), 0)
   const colors = ['var(--cyan)', 'var(--blue)', 'var(--red)', 'var(--purple)', 'var(--green)']
-  const cx = 100, cy = 100, outerR = 55, innerR = 30
+  const cx = 100, cy = 100, outerR = 92, innerR = 64   // hole wide enough for the total
 
   let cumulative = 0
   const segments = data.map(([name, val], i) => {
@@ -60,7 +60,7 @@ export function Donut({ data }: { data: (string | number)[][] }) {
         </svg>
         <div className="donut-total">
           <b className="donut-total-value">{total}</b>
-          <small>TOTAL REPORTS</small>
+          <small>REPORTS</small>
         </div>
       </div>
       <ul className="donut-legend">

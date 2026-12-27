@@ -211,11 +211,10 @@ export async function loadRemoteDataset(url: string = DEFAULT_DATASET_URL): Prom
  * derivation, and they are NOT presented as verified findings.
  *
  * Limitations:
- *   - consensus: canonical dataset has no consensus field. Fallback 'Medium'
- *     is a prototype-only placeholder, NOT derived from LifecycleStage.
- *   - independentSources: canonical dataset has sourceCount only.
- *     Fallback '0/0' is a prototype-only placeholder, NOT derived from
- *     sourceCount.
+ *   - consensus / independentSources: measured from the number of distinct
+ *     public platforms among the incident's supporting reports, when the
+ *     caller passes it (3+ platforms High, 2 Medium, otherwise Low). Without
+ *     that count they are 'Low' / '0 platforms', never an invented 'Medium'.
  *   - confidence: optional in canonical dataset. Fallback 0 is a
  *     prototype-only placeholder.
  *   - severity: optional in canonical dataset. Fallback 'low' is a
@@ -225,7 +224,8 @@ export async function loadRemoteDataset(url: string = DEFAULT_DATASET_URL): Prom
  */
 export function adaptIncidentToDashboard(
   c: CanonicalIncident,
-  idMap: Map<string, number>
+  idMap: Map<string, number>,
+  platforms: number = 0
 ): Incident {
   const numericId = idMap.get(c.incidentId)
   if (numericId === undefined) {
@@ -244,8 +244,8 @@ export function adaptIncidentToDashboard(
     source: c.dataSource,
     reports: c.sourceCount,
     confidence: c.confidence ?? 0,
-    consensus: 'Medium',
-    independentSources: '0/0',
+    consensus: platforms >= 3 ? 'High' : platforms === 2 ? 'Medium' : 'Low',
+    independentSources: `${platforms} platform${platforms === 1 ? '' : 's'}`,
     status: c.status ?? 'Detected',
     impact: '',
     lat: c.latitude,

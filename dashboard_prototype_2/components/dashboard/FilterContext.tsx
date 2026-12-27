@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { type FilterState } from './FilterToolbar'
+import { useFilters, type FilterState } from './FilterToolbar'
 import type { CanonicalIncident, SourceRecord, PublicReport } from '@/lib/types'
 import { adaptIncidentToDashboard, adaptAlertToDashboard, loadRemoteDataset } from '@/lib/data-source'
 import type { Incident, Alert } from '@/lib/types'
@@ -28,10 +28,12 @@ type FilterContextValue = {
 }
 
 const FilterContext = createContext<FilterContextValue | null>(null)
+const NO_INCIDENTS: Incident[] = []
 
 export function FilterProvider({ children }: { children: React.ReactNode }) {
-  const [filters, setFilter, reset] = useFilterState()
   const [data, setData] = useState<{ incidents: Incident[]; alerts: Alert[]; sourceRecords: SourceRecord[] } | null>(null)
+  // One filter implementation for the whole app: the tested useFilters hook from FilterToolbar.
+  const { filters, setFilter, reset, filteredIncidents } = useFilters(data ? data.incidents : NO_INCIDENTS)
   const [generatedAt, setGeneratedAt] = useState<string | null>(null)
   const [dataAsOf, setDataAsOf] = useState<string | null>(null)
   const [isSample, setIsSample] = useState(false)
@@ -44,8 +46,11 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
     try {
       const dataset = await loadRemoteDataset()
       const idMap = buildIdMap(dataset.incidents)
+      const platformOf = new Map<string, string>()
+      for (const r of dataset.sourceRecords) if (r.kind === 'public') platformOf.set(r.sourceRecordId, r.source)
       setData({
-        incidents: dataset.incidents.map(inc => adaptIncidentToDashboard(inc, idMap)),
+        incidents: dataset.incidents.map(inc =>
+          adaptIncidentToDashboard(inc, idMap, new Set(inc.supportingSourceIds.map(id => platformOf.get(id)).filter(Boolean)).size)),
         alerts: dataset.alerts.map(alert => adaptAlertToDashboard(alert, idMap)),
         sourceRecords: dataset.sourceRecords,
       })
@@ -65,16 +70,8 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => { void load() }, [load])
 
-  const filteredIncidents = data
-    ? data.incidents.filter(inc => matchesFilters(inc, filters))
-    : []
-
-  const filteredAlerts = data
-    ? data.alerts.filter(alert => {
-        const inc = data.incidents.find(i => i.id === alert.incidentId)
-        return inc ? matchesFilters(inc, filters) : false
-      })
-    : []
+  const visibleIds = new Set(filteredIncidents.map(i => i.id))
+  const filteredAlerts = data ? data.alerts.filter(alert => visibleIds.has(alert.incidentId)) : []
 
   const filteredReports = data
     ? data.sourceRecords
@@ -115,35 +112,6 @@ export function FilterProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-function useFilterState() {
-  const [filters, setFilters] = useState<FilterState>({
-    state: 'all',
-    district: 'all',
-    eventType: 'all',
-    severity: 'all',
-  })
-
-  const setFilter = (key: keyof FilterState, value: string) => {
-    setFilters(prev => {
-      if (key === 'state') {
-        return { ...prev, state: value, district: 'all' }
-      }
-      return { ...prev, [key]: value }
-    })
-  }
-
-  const reset = () => {
-    setFilters({
-      state: 'all',
-      district: 'all',
-      eventType: 'all',
-      severity: 'all',
-    })
-  }
-
-  return [filters, setFilter, reset] as const
-}
-
 function buildIdMap(incidents: CanonicalIncident[]): Map<string, number> {
   const map = new Map<string, number>()
   let nextId = 1
@@ -152,20 +120,6 @@ function buildIdMap(incidents: CanonicalIncident[]): Map<string, number> {
     map.set(inc.incidentId, nextId++)
   }
   return map
-}
-
-function matchesFilters(inc: Incident, filters: FilterState): boolean {
-  const stateMatch =
-    filters.state === 'all' ||
-    inc.state.trim().toUpperCase() === filters.state.trim().toUpperCase()
-  const districtMatch =
-    filters.district === 'all' ||
-    inc.district.trim().toUpperCase() === filters.district.trim().toUpperCase()
-  const eventMatch =
-    filters.eventType === 'all' || inc.event === filters.eventType
-  const severityMatch =
-    filters.severity === 'all' || inc.severity === filters.severity
-  return stateMatch && districtMatch && eventMatch && severityMatch
 }
 
 export function useSharedFilters() {

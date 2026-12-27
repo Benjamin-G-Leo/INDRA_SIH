@@ -419,11 +419,11 @@
 
 /* ===== DONUT ===== */
 .donut-wrap{display:flex;gap:24px;align-items:flex-start;width:100%;padding:12px 0;}
-.donut-chart{display:flex;flex-direction:column;align-items:center;min-width:180px;}
+.donut-chart{position:relative;display:flex;flex-direction:column;align-items:center;min-width:180px;}
 .donut-chart svg{width:180px;height:180px;display:block;}
-.donut-total{margin-top:14px;text-align:center;}
-.donut-total-value{font-size:34px;font-weight:700;color:var(--text-primary);display:block;}
-.donut-total small{display:block;font-size:18px;color:var(--text-muted);font-weight:normal;}
+.donut-total{position:absolute;top:90px;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;}
+.donut-total-value{font-size:28px;font-weight:700;line-height:1.1;color:var(--text-primary);display:block;}
+.donut-total small{display:block;font-size:11px;letter-spacing:.8px;color:var(--text-muted);font-weight:normal;}
 .donut-legend{display:flex;flex-direction:column;gap:10px;width:100%;max-width:240px;}
 .donut-legend-item{display:flex;align-items:center;gap:10px;color:var(--text-muted);font-size:18px;}
 .donut-legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
@@ -504,16 +504,18 @@ footer b{color:var(--cyan);}
 /* Floating Help widget */
 .floating-help {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
-  width: 48px;
-  height: 48px;
+  bottom: 16px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  opacity: .55;
+  transition: opacity .15s ease;
   border-radius: 50%;
   background: var(--cyan);
   color: #07111f;
   border: none;
   font-weight: bold;
-  font-size: 20px;
+  font-size: 16px;
   line-height: 1;
   cursor: pointer;
   z-index: 100;
@@ -522,7 +524,9 @@ footer b{color:var(--cyan);}
   justify-content: center;
   text-decoration: none;
 }
+.floating-help:hover { opacity: 1; }
 .floating-help:focus-visible {
+  opacity: 1;
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
 }
@@ -1482,3 +1486,6 @@ footer b{color:var(--cyan);}
   .help-back-link { margin-bottom: 8px; }
   .privacy-content{max-width:100%;padding:0 12px;}
 }
+
+/* Room under the last panel on every screen size, so the floating help button never covers content. */
+main.dashboard { padding-bottom: 72px; }
