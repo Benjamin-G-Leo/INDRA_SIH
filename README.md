@@ -197,9 +197,9 @@ score, and observation-based alerts state that their level is INDRA's estimate.
 | **Showcase** (for judges) | <https://indra-showcase.vercel.app> | `showcase` (frozen: the UI of `48cf95f` with the 60-incident sample data, labelled SAMPLE DATA) | Never by accident. Its Vercel project ignores every branch except `showcase` |
 | **Working version** | <https://indra-dashboard-zeta.vercel.app> | `main` | Every push to `main` |
 
-Do all development on `main` (or feature branches). Do not push to `showcase`. To change what judges see on purpose:
-push the change to the `showcase` branch (this only builds a **preview**), then in Vercel open the `indra-showcase`
-project, find that deployment and choose **Promote to Production**. Nothing else updates the judges' site.
+Do all development on `main` (or feature branches). Do not push to `showcase` unless you mean to change what judges
+see: the `indra-showcase` project's production branch is `showcase`, so a push there goes live on the judges' site
+within about a minute, and pushes to any other branch are ignored by that project.
 
 **Working version:** <https://indra-dashboard-zeta.vercel.app>. Hosted on Vercel from the `dashboard_prototype_2/` folder and linked to this repository. The site serves the committed `public/data/indra-dataset.json`; to update it, run `export_dashboard.py`, then commit and push. Vercel installs with `npm ci` (set in the project settings).
 
