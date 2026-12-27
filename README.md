@@ -13,7 +13,7 @@
 ![IMD API](https://img.shields.io/badge/IMD_API-connected-16A34A)
 ![Status](https://img.shields.io/badge/Status-working_prototype-F59E0B)
 
-[**Live demo**](https://indra-dashboard-zeta.vercel.app) · [**How it works**](#how-it-works) · [**The logic**](#the-logic) · [**Results**](#results) · [**Quick start**](#quick-start) · [**Limitations**](#known-bugs-and-limitations) · [**Report (PDF)**](Project%20Report/INDRA_Session_Report.pdf)
+[**Showcase (judges)**](https://indra-showcase.vercel.app) · [**Working version**](https://indra-dashboard-zeta.vercel.app) · [**How it works**](#how-it-works) · [**The logic**](#the-logic) · [**Results**](#results) · [**Quick start**](#quick-start) · [**Limitations**](#known-bugs-and-limitations) · [**Report (PDF)**](Project%20Report/INDRA_Session_Report.pdf)
 
 <a href="https://indra-dashboard-zeta.vercel.app"><img src="docs/screenshots/dashboard.jpg" width="820" alt="INDRA dashboard: map of India with incidents, key figures and an alert stream"></a>
 
@@ -190,7 +190,18 @@ tested and is used automatically once IMD serves it.
 Incidents built only from IMD data (no public posts linked) show "IMD / official warning" instead of an AI confidence
 score, and observation-based alerts state that their level is INDRA's estimate.
 
-**Live:** <https://indra-dashboard-zeta.vercel.app>. Hosted on Vercel from the `dashboard_prototype_2/` folder and linked to this repository. The site serves the committed `public/data/indra-dataset.json`; to update it, run `export_dashboard.py`, then commit and push. Vercel installs with `npm ci` (set in the project settings).
+**Two versions, two websites.**
+
+| Version | Website | Git branch | Updates |
+|---|---|---|---|
+| **Showcase** (for judges) | <https://indra-showcase.vercel.app> | `showcase` (frozen at `48cf95f`) | Never, unless someone deliberately pushes to `showcase`. Its Vercel project ignores every other branch |
+| **Working version** | <https://indra-dashboard-zeta.vercel.app> | `main` | Every push to `main` |
+
+Do all development on `main` (or feature branches). Do not push to `showcase`. To change what judges see on purpose,
+move the branch, for example `git push origin <commit>:showcase --force-with-lease`, and that is the only thing that
+rebuilds the showcase site.
+
+**Working version:** <https://indra-dashboard-zeta.vercel.app>. Hosted on Vercel from the `dashboard_prototype_2/` folder and linked to this repository. The site serves the committed `public/data/indra-dataset.json`; to update it, run `export_dashboard.py`, then commit and push. Vercel installs with `npm ci` (set in the project settings).
 
 - **Home:** filter toolbar, a live intelligence map of India (markers coloured by IMD severity), an incident report panel that drills from state to district to incident, KPI cards, and a red/orange/yellow alert stream.
 - **Analysis:** reports over time (1H to 1Y), incidents by type and state, reports by source, top incidents by confidence, and reliability figures.
