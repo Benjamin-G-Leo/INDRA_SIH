@@ -1,0 +1,42 @@
+INDRA: National Disaster Risk Analysis Platform
+Copyright (c) 2026 Ben Gary Leo, Varsha S.S., Hriti Sharma.
+All rights reserved.
+
+1. Ownership
+   This project was made jointly by the people named above ("the Team"). Each
+   member owns what they contributed. This notice does not transfer ownership
+   between members.
+
+2. What others may do
+   This source code is published for viewing only. Without prior written
+   permission from every member of the Team, you may not copy, modify,
+   distribute, publish, sublicense, sell, host or deploy this software, or any
+   part of it, or use it in another project.
+   You may use the version of the project that the Team has published online.
+
+3. What Team members may do
+   Each member may, without asking the others:
+   a. keep a copy, and run, change and develop the project;
+   b. show, describe and link to it in a portfolio, CV, interview, application
+      or academic work, crediting the Team; and
+   c. reuse the parts they wrote themselves.
+   Selling or licensing the project as a whole, or changing this notice, needs
+   the written agreement of every member.
+
+4. Smart India Hackathon
+   This project was made for Smart India Hackathon. Any rights that its rules,
+   or an agreement with the organisation that set the problem statement or with
+   the Team's college, give to others come before this notice.
+
+5. Other rights
+   Nothing here limits rights that GitHub's Terms of Service give to GitHub
+   users, such as viewing and forking this repository on GitHub, or rights that
+   cannot be excluded by law. Third-party packages, data and trademarks remain
+   under their owners' terms.
+
+6. No warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED. THE TEAM IS NOT LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
+   ARISING FROM THE SOFTWARE.
+   It is a prototype that runs on synthetic data. Do not rely on it for
+   emergency or safety decisions.
