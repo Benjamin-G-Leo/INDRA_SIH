@@ -181,7 +181,7 @@ export default function HelpPage() {
               <h3>Navigation</h3>
               <ul>
                 <li><strong>Home</strong> — the current dashboard with map, KPIs, filters, and alerts.</li>
-                <li><strong>Analysis</strong> — trend charts and system health summary.</li>
+                <li><strong>Analysis</strong> — trend charts.</li>
                 <li><strong>Help</strong> — this page.</li>
               </ul>
             </div>

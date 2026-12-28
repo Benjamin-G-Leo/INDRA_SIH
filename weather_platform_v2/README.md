@@ -1,14 +1,13 @@
-# India Weather & Disaster Platform: sample dataset + ingestion layer
+# India Weather & Disaster Platform: ingestion layer
 
 Python 3.10+. SQLite works with no setup; MySQL needs `pip install pymysql`.
 
 ## Run (Windows PowerShell)
 ```powershell
 py -m venv .venv ; .\.venv\Scripts\Activate.ps1
-python generate_dataset.py                          # data/imd_records.csv (2000) + data/public_records.csv (3000)
-python ingest.py --reset --export data\clean        # SQLite: weather_platform.db
+python ingest.py --public posts.csv --reset --export data\clean        # SQLite: weather_platform.db
 pip install pymysql
-python ingest.py --reset --db "mysql://root:YourPassword@localhost:3306/weather_platform"
+python ingest.py --public posts.csv --reset --db "mysql://root:YourPassword@localhost:3306/weather_platform"
 ```
 Special characters in the password must be URL-encoded (`@` -> `%40`). The database is created if missing.
 Re-running without `--reset` is idempotent: already-landed rows are skipped by content hash.
@@ -37,30 +36,26 @@ Re-running without `--reset` is idempotent: already-landed rows are skipped by c
 To go real-time, replace `read_csv()` in `ingest.py` with a Kafka consumer or API poller; steps 2-9 operate on dicts.
 
 ## Tests and re-runs
-`python -m unittest discover -s tests -v` runs 15 regression tests (no database server needed).
+`python -m unittest discover -s tests -v` runs the regression tests (no database server needed).
 A `record_id` that already exists (earlier run, or repeated in one file) is kept as first loaded and the later version is
 logged in `rejected_records` with reason `record_id_conflict`. See CHANGELOG.md.
 
-## Dataset notes
-* 5000 raw rows are deliberately noisy: ~6% spam, ~7% irrelevant, ~10% duplicates/reposts, ~3% resent IMD
-  bulletins, messy formats, typos, Hinglish and Hindi text. Expect about 4250 clean rows after processing.
-* `event_id` links IMD and public rows; `hazard_label` is the ML target; `_gt_noise` is ground truth used only
-  by the evaluation printout (it never influences a filter decision).
-* Synthetic data: values follow IMD-style thresholds but are not real observations.
+## Input data
+Only real data goes in: IMD rows come from `update_live.py`; public posts are a CSV you supply with `--public` (columns include
+`record_id`, `source`, `text`, `posted_at`). `hazard_label` is the ML target, so check the labels by hand before training.
 
 ## ML hazard classifier (train_classifier.py)
 ```powershell
 pip install -r requirements.txt
-python ingest.py --reset          # fills the database
-python train_classifier.py        # trains on split=train, prints val/test/hand-written scores, saves models/hazard_clf.joblib
+python ingest.py --public posts.csv --reset          # fills the database
+python train_classifier.py        # trains on split=train, prints val/test scores, saves models/hazard_clf.joblib
 ```
 TF-IDF (words + character n-grams) -> logistic regression. Best used as a **hybrid**: keep the rule tag when a rule fires,
-ask the model otherwise. `tests/hand_labeled.csv` (113 posts written by hand, not by the generator) is the score to quote.
-Scores on the synthetic splits are optimistic because the generator reuses templates; swap in real posts when you get API access.
+ask the model otherwise.
 
 ## Dashboard export (export_dashboard.py)
 ```powershell
-python ingest.py --reset
+python ingest.py --public posts.csv --reset
 python train_classifier.py        # optional, lets the ML model tag posts the rules miss
 python export_dashboard.py        # writes ../dashboard_prototype_2/public/data/indra-dataset.json
 ```
@@ -70,6 +65,8 @@ hazard are chained into one incident (max 6 h gap); an IMD record for the same s
 supplies its severity colour and reading. Confidence is the mean post credibility. Options: `--max-incidents`, `--gap-hours`, `--window-hours`, `--no-model`.
 
 ## Live IMD data (imd_client.py, imd_live.py, update_live.py)
+
+All settings (API key, optional token, automatic-login credentials, S3 upload) are listed in [`.env.example`](.env.example); copy it to `.env` (git-ignored).
 IMD calls need **two** headers: `X-API-KEY` (bound to the static public IP you registered on the portal) and
 `Authorization: Bearer <JWT>` (from your portal email + password, valid about 1 hour).
 ```bash
@@ -86,7 +83,7 @@ python update_live.py          # fetch -> convert -> clean into weather_live.db 
 `state_district_rainfall_forecast`, coordinates from AWS stations. Districts missing from the gazetteer are kept; all IMD states/UTs are known (incl. the North-East, islands and UTs).
 Colours are read as numbers (district numbering) or hex values; network errors and expired tokens give a clear message.
 Raw snapshots go to `data/raw/imd/` (git-ignored). Without social-media feeds, live incidents are official warnings only;
-the synthetic demo database is untouched.
+other databases are untouched.
 
 **Live status (24 Dec 2026):** key, token and IP accepted. Working: `current_wx` (399 stations), `cityforecastloc`,
 `cityforecast_mapping`, `aws_data_mapping`, `coastalbulletin`, `sunmoon`. HTTP 500 from IMD: `districtwarning` and the

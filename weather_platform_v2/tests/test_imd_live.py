@@ -238,16 +238,60 @@ class Client(unittest.TestCase):
     """Never read the developer's real .env / token: point both at an empty temp folder."""
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self._saved = (imd_client.ENV_FILE, imd_client.TOKEN_FILE, os.environ.pop("IMD_JWT", None), os.environ.pop("IMD_API_KEY", None))
+        self._names = ("IMD_JWT", "IMD_API_KEY", "IMD_EMAIL", "IMD_PASSWORD", "INDRA_S3_BUCKET", "INDRA_S3_KEY", "AWS_REGION")
+        self._saved = (imd_client.ENV_FILE, imd_client.TOKEN_FILE, {n: os.environ.pop(n, None) for n in self._names})
         imd_client.ENV_FILE = os.path.join(self._tmp.name, ".env")
         imd_client.TOKEN_FILE = os.path.join(self._tmp.name, "token.json")
 
     def tearDown(self):
-        imd_client.ENV_FILE, imd_client.TOKEN_FILE, jwt, key = self._saved
-        os.environ.pop("IMD_JWT", None); os.environ.pop("IMD_API_KEY", None)
-        if jwt is not None: os.environ["IMD_JWT"] = jwt
-        if key is not None: os.environ["IMD_API_KEY"] = key
+        imd_client.ENV_FILE, imd_client.TOKEN_FILE, env = self._saved
+        for n in self._names:
+            os.environ.pop(n, None)
+            if env[n] is not None: os.environ[n] = env[n]
         self._tmp.cleanup()
+
+    def test_automatic_login_when_credentials_are_set(self):
+        from unittest import mock
+        os.environ.update(IMD_EMAIL="ops@example.org", IMD_PASSWORD="test-only")
+        calls = []
+        def fake(url, headers=None, data=None, timeout=30):
+            calls.append((url, json.loads(data) if data else None))
+            return 200, json.dumps({"access_token": "fresh-jwt", "expires_in": 3600}).encode()
+        with mock.patch.object(imd_client, "_request", side_effect=fake):
+            self.assertEqual(imd_client.token(), "fresh-jwt")
+        self.assertEqual(calls, [(imd_client.TOKEN_URL, {"email": "ops@example.org", "password": "test-only"})])
+        with open(imd_client.TOKEN_FILE) as f: saved = json.load(f)
+        self.assertEqual(saved["access_token"], "fresh-jwt"); self.assertNotIn("password", json.dumps(saved))
+
+    def test_no_credentials_means_no_login_attempt(self):
+        from unittest import mock
+        with mock.patch.object(imd_client, "_request", side_effect=AssertionError("must not call IMD")):
+            self.assertIsNone(imd_client.token())
+
+    def test_rejected_token_is_renewed_once(self):
+        from unittest import mock
+        os.environ.update(IMD_API_KEY="k", IMD_EMAIL="ops@example.org", IMD_PASSWORD="test-only")
+        answers = [(401, b'{"error":"Invalid or expired JWT token"}'),
+                   (200, json.dumps({"access_token": "new-jwt", "expires_in": 3600}).encode()),
+                   (200, b'[{"Station": "X"}]')]
+        with mock.patch.object(imd_client, "_request", side_effect=lambda *a, **k: answers.pop(0)):
+            self.assertEqual(imd_client.get("current_wx", jwt="old-jwt"), [{"Station": "X"}])
+        self.assertEqual(answers, [])
+
+    def test_s3_upload_uses_settings_and_skips_without_bucket(self):
+        import types, update_live
+        from unittest import mock
+        self.assertIsNone(update_live.upload_s3("/tmp/x.json"))                  # no INDRA_S3_BUCKET -> no upload
+        client = mock.MagicMock()
+        fake_boto3 = types.SimpleNamespace(client=mock.MagicMock(return_value=client))
+        os.environ.update(INDRA_S3_BUCKET="indra-live", AWS_REGION="ap-south-1")
+        with mock.patch.dict(sys.modules, {"boto3": fake_boto3}):
+            url = update_live.upload_s3("/tmp/x.json")
+        self.assertEqual(url, "https://indra-live.s3.ap-south-1.amazonaws.com/data/indra-dataset.json")
+        client.upload_file.assert_called_once()
+        args, kwargs = client.upload_file.call_args
+        self.assertEqual(args[:3], ("/tmp/x.json", "indra-live", "data/indra-dataset.json"))
+        self.assertEqual(kwargs["ExtraArgs"]["ContentType"], "application/json")
 
     def test_network_failure_is_a_clean_error(self):
         import urllib.error

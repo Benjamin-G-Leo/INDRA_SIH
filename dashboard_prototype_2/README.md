@@ -28,7 +28,7 @@ cd ../weather_platform_v2 && python export_dashboard.py
 ```
 
 Set `NEXT_PUBLIC_DATASET_URL` to read the dataset from another URL (for example a future API). If the file cannot be loaded the dashboard
-shows an error; it does not fall back to other data. The original hand-made fixture is kept in `test-data/`.
+shows an error; it does not fall back to other data.
 
 ```bash
 npm test        # unit tests (vitest)

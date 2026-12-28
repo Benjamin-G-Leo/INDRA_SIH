@@ -23,16 +23,13 @@
 
 > **Working prototype, now connected to the live IMD API.** Real IMD station observations (fog, hail, thunderstorms, heavy
 > rain, cold and heat waves) flow through the pipeline to the dashboard with one command ([live IMD data](#3-live-imd-data)).
-> Social-media API keys aren't available yet, so public posts are still realistic generated data, and the hosted demo shows
-> the generated sample unless a live run is committed.
+> Social-media collection isn't built yet, so the dashboard shows IMD data only.
 
 ## At a glance
 
 | | |
 |---|---|
-| **99%** | hazard accuracy on 113 hand-written posts, using rules and the ML model together |
 | **23** | hazard types recognised, in English, Hindi and Hinglish |
-| **5,000 → 4,248** | raw records in, clean records out, with every rejection and its reason kept |
 
 People post about a flood long before it reaches an official bulletin, but those posts are full of spam, jokes and repeats.
 INDRA combines both: the speed of public reports with the trust of official warnings from the India Meteorological Department
@@ -95,28 +92,7 @@ matching IMD bulletin verifies it and sets its severity.
 
 ## Results
 
-Measured on the 5,000-row synthetic dataset (seed 42). All figures were produced by the code in this repository.
-
-**Pipeline filters**
-
-| Stage | Recall | Precision |
-|---|---|---|
-| Spam filter | 95% | 100% |
-| Irrelevant-post filter | 100% | 90% |
-| Duplicate removal (per pair) | 94% | 97% |
-| Rule tagger | 90% coverage | 98% accuracy where it fires |
-
-Output: 1,934 clean IMD rows, 2,314 clean public posts, 752 rejected; 12 genuine posts wrongly rejected, 0 noise rows leaked into clean data.
-
-**Hazard classification accuracy**
-
-| Test set | Rules only | Model only | Rules + model |
-|---|---|---|---|
-| Hand-written (113 posts) | 75% | 97% | **99%** |
-| Synthetic validation (321 posts) | 88% | 98% | 98% |
-| Synthetic test (349 posts) | 89% | 98% | 98% |
-
-The hand-written score is the one to quote. Scores on synthetic splits are optimistic because the generator reuses templates.
+No accuracy figures yet: the classifier still has to be trained and tested on real, hand-checked posts.
 
 ## Quick start
 
@@ -131,11 +107,10 @@ python3 -m venv .venv
 source .venv/bin/activate            # Windows: .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 
-python generate_dataset.py                       # 2,000 IMD rows + 3,000 public posts -> data/
-python ingest.py --reset --export data/clean     # clean + load into weather_platform.db
-python train_classifier.py                       # train and evaluate the hazard classifier
-python export_dashboard.py                       # build the dashboard dataset (uses the model if trained)
-python -m unittest discover -s tests -v          # 35 tests
+python ingest.py --public posts.csv --reset      # clean + load your real posts (add --imd file.csv for IMD rows)
+python train_classifier.py                       # needs hazard labels that you have checked by hand
+python export_dashboard.py                       # build the dashboard dataset
+python -m unittest discover -s tests -v          # unit tests
 ```
 
 To load into MySQL instead of SQLite:
@@ -150,7 +125,7 @@ The repository already contains a generated dataset, so the dashboard runs witho
 cd dashboard_prototype_2
 npm install
 npm run dev          # development server, usually http://localhost:3000
-npm test             # 14 unit tests
+npm test             # unit tests
 npm run build && npm start     # production build
 ```
 To refresh the data, re-run `python export_dashboard.py` in `weather_platform_v2/` and reload the page (the dashboard also re-reads the file every 10 seconds).
@@ -160,7 +135,7 @@ IMD calls need two things: an **API key** bound to the static public IP of the m
 **login token** (JWT) from the IMD portal account, valid about 1 hour. Both are kept out of git.
 ```bash
 cd weather_platform_v2
-echo "IMD_API_KEY=your_key" > .env        # from the portal's API Keys page, generated for this machine's IP
+cp .env.example .env                      # then fill in IMD_API_KEY (from the portal, generated for this machine's IP)
 python imd_client.py login                # account owner types the portal password (hidden, never saved)
 #   ...or, if the owner is elsewhere: portal > API Test Console > "Generate Sample JWT From Session",
 #   then add  IMD_JWT=eyJ...  to .env
@@ -168,13 +143,43 @@ python imd_client.py check                # says exactly what is wrong: key, tok
 python update_live.py                     # fetch -> clean -> weather_live.db -> dashboard file (real IMD data only)
 ```
 `update_live.py` overwrites `dashboard_prototype_2/public/data/indra-dataset.json`; commit and push it to update the hosted
-dashboard. Use `--offline` to rebuild from the last saved IMD snapshots without calling IMD.
+dashboard (or let it upload to S3, below). Use `--offline` to rebuild from the last saved IMD snapshots without calling IMD.
+
+### 4. Settings
+All secrets and settings live outside git, in environment variables or a git-ignored `.env` file. The templates list every one:
+[`weather_platform_v2/.env.example`](weather_platform_v2/.env.example) and [`dashboard_prototype_2/.env.example`](dashboard_prototype_2/.env.example).
+
+| Setting | Where | Needed for |
+|---|---|---|
+| `IMD_API_KEY` | pipeline | Every IMD call. The key only works from the public IP it was generated for |
+| `IMD_JWT` | pipeline | Optional: a token pasted in by hand (lasts about 1 hour) |
+| `IMD_EMAIL`, `IMD_PASSWORD` | pipeline | Optional: unattended servers. When no valid token is left the client logs in by itself, saves only the token, and retries a rejected call once. The account owner sets these in the server's secret settings |
+| `INDRA_S3_BUCKET`, `INDRA_S3_KEY`, `AWS_REGION` | pipeline | Optional: upload the dashboard file to S3 after each live update (`pip install boto3`; access from the server's IAM role) |
+| `NEXT_PUBLIC_DATASET_URL` | dashboard (Vercel) | Optional: load the data from that URL (for example the S3 file) instead of the file bundled with the site |
+
+### 5. Running it on AWS (fixed IP, refreshed automatically)
+1. **Server with a fixed IP.** Launch a small EC2 instance (Mumbai region, `ap-south-1`) and attach an **Elastic IP**, AWS's
+   fixed public IP. On the IMD portal, generate an API key for that IP.
+2. **Code and settings.** Clone this repository on the server, create the virtual environment
+   (`pip install -r weather_platform_v2/requirements.txt`), and fill in `.env` from `.env.example`: `IMD_API_KEY`,
+   `IMD_EMAIL`, `IMD_PASSWORD` (typed in by the account owner) and `INDRA_S3_BUCKET`.
+3. **S3 bucket for the data.** Give the instance an **IAM role** allowed to `s3:PutObject` on `<bucket>/data/indra-dataset.json`.
+   Make that object publicly readable (bucket policy) and allow the dashboard's site to fetch it (bucket CORS: `GET` from
+   `https://indra-dashboard-zeta.vercel.app`).
+4. **Schedule.** Run the update every 30 minutes with cron, for example
+   `*/30 * * * * cd /home/ubuntu/INDRA_SIH/weather_platform_v2 && .venv/bin/python update_live.py >> update.log 2>&1`
+   (the S3 upload happens automatically when `INDRA_S3_BUCKET` is set).
+5. **Point the dashboard at S3.** In Vercel, set `NEXT_PUBLIC_DATASET_URL` to the S3 URL that `update_live.py` prints, and
+   redeploy once. From then on the site updates within a minute of each run, with no git commits.
+
+If a run fails (IMD down, wrong IP, bad login), nothing is uploaded and the site keeps the last good data; its badge turns
+**STALE DATA** after 3 hours.
 
 **Only current data is shown.** A station reading older than 6 hours (two IMD report times) is dropped, temperature
 reports count only for their own IMD day, warning days that are over are dropped, and `update_live.py` refuses to publish
 a snapshot older than 6 hours. A quiet day publishes an empty, all-clear dataset instead of leaving old incidents up.
 The dashboard judges freshness by when IMD observed the data (`dataAsOf`), not by when the page re-read the file: it says
-**FRESH / LIVE** for data under 3 hours old, **STALE DATA** after that, and **SAMPLE DATA** for the generated demo set.
+**FRESH / LIVE** for data under 3 hours old, **STALE DATA** after that.
 
 **What comes through today.** On 24 Dec 2026 the key, token and IP were accepted. `current_wx` (399 stations),
 `cityforecastloc` and the station lists work; the official warning endpoints (`districtwarning` and others) return HTTP
@@ -222,16 +227,15 @@ See the [full home page](Project%20Report/screenshots/dashboard_home.png), or th
 4. **Confidence** is the mean credibility of the supporting posts. Alerts are created only where IMD gives a severity.
 5. The dashboard loads and validates the file. If it is missing, it shows an error and does **not** fall back to other data.
 
-Current export: 60 incidents, 59 alerts, 885 source records, all marked synthetic. Options (`--max-incidents`, `--gap-hours`, `--window-hours`, `--no-model`) are described in the [pipeline README](weather_platform_v2/README.md).
+Options (`--max-incidents`, `--gap-hours`, `--window-hours`, `--no-model`) are described in the [pipeline README](weather_platform_v2/README.md).
 
-Still demonstration values, kept on purpose: the KPI change percentages (for example +12.8%) and the System Health panel. The source consensus on incident cards is measured (High for 3+ independent platforms, Medium for 2, Low otherwise; "IMD only" for incidents with no public reports).
+The source consensus on incident cards is measured (High for 3+ independent platforms, Medium for 2, Low otherwise; "IMD only" for incidents with no public reports).
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| [`weather_platform_v2/`](weather_platform_v2/) | **Current data pipeline.** Live IMD API client, realistic synthetic data generator, cleaning pipeline, evaluation, and the ML hazard classifier. Start here. |
-| [`weather_platform/`](weather_platform/) | First version of the pipeline, kept unchanged for reference. |
+| [`weather_platform_v2/`](weather_platform_v2/) | **Current data pipeline.** Live IMD API client, cleaning pipeline, evaluation, and the ML hazard classifier. Start here. |
 | [`dashboard_prototype_2/`](dashboard_prototype_2/) | **Current dashboard** (Next.js): map, KPI cards, alerts and analysis. Reads the JSON exported by the pipeline. |
 | [`Project Report/`](Project%20Report/) | PDF report of the data-pipeline and ML work. |
 
@@ -242,7 +246,6 @@ Still demonstration values, kept on purpose: the KPI change percentages (for exa
 
 | File | What it does |
 |---|---|
-| [`generate_dataset.py`](weather_platform_v2/generate_dataset.py) | Creates the realistic, messy sample data |
 | [`ingest.py`](weather_platform_v2/ingest.py) | Runs the whole pipeline, from raw files to database |
 | [`processing.py`](weather_platform_v2/processing.py) | The steps themselves: parsing, checks, filters, duplicates, hazard rules and trust scores |
 | [`lexicons.py`](weather_platform_v2/lexicons.py) | Hazards, Indian places, alternative spellings and keywords |
@@ -254,7 +257,6 @@ Still demonstration values, kept on purpose: the KPI change percentages (for exa
 | [`imd_live.py`](weather_platform_v2/imd_live.py) | Turns IMD warnings and hazardous station observations into rows the pipeline already cleans |
 | [`update_live.py`](weather_platform_v2/update_live.py) | One command for live data: fetch, clean, load, write the dashboard file |
 | [`test_pipeline.py`](weather_platform_v2/tests/test_pipeline.py), [`test_export.py`](weather_platform_v2/tests/test_export.py), [`test_imd_live.py`](weather_platform_v2/tests/test_imd_live.py) | 35 tests |
-| [`hand_labeled.csv`](weather_platform_v2/tests/hand_labeled.csv) | 113 hand-written posts for a fairer accuracy score |
 
 </details>
 
@@ -270,12 +272,12 @@ Still demonstration values, kept on purpose: the KPI change percentages (for exa
 | [`AlertSystem.tsx`](dashboard_prototype_2/components/dashboard/AlertSystem.tsx), [`KPISection.tsx`](dashboard_prototype_2/components/dashboard/KPISection.tsx) | The alert stream and key figures |
 | [`AnalysisView.tsx`](dashboard_prototype_2/components/dashboard/AnalysisView.tsx), [`Charts.tsx`](dashboard_prototype_2/components/dashboard/Charts.tsx) | The analysis page and its charts |
 | [`FilterToolbar.tsx`](dashboard_prototype_2/components/dashboard/FilterToolbar.tsx), [`FilterContext.tsx`](dashboard_prototype_2/components/dashboard/FilterContext.tsx), [`SearchableSelect.tsx`](dashboard_prototype_2/components/dashboard/SearchableSelect.tsx) | Filters |
-| [`Navigation.tsx`](dashboard_prototype_2/components/dashboard/Navigation.tsx), [`Topbar.tsx`](dashboard_prototype_2/components/dashboard/Topbar.tsx), [`Panel.tsx`](dashboard_prototype_2/components/dashboard/Panel.tsx), [`ThemeProvider.tsx`](dashboard_prototype_2/components/dashboard/ThemeProvider.tsx), [`SystemHealth.tsx`](dashboard_prototype_2/components/dashboard/SystemHealth.tsx) | Page frame, themes and the demo health panel |
+| [`Navigation.tsx`](dashboard_prototype_2/components/dashboard/Navigation.tsx), [`Topbar.tsx`](dashboard_prototype_2/components/dashboard/Topbar.tsx), [`Panel.tsx`](dashboard_prototype_2/components/dashboard/Panel.tsx), [`ThemeProvider.tsx`](dashboard_prototype_2/components/dashboard/ThemeProvider.tsx) | Page frame and themes |
 | [`data-source.ts`](dashboard_prototype_2/lib/data-source.ts) | Loads the data file and converts it for the dashboard |
 | [`types.ts`](dashboard_prototype_2/lib/types.ts) | The shape of the data |
 | [`geo.ts`](dashboard_prototype_2/lib/geo.ts), [`boundaries.ts`](dashboard_prototype_2/lib/boundaries.ts) | Map positions and state borders |
 | [`utils.ts`](dashboard_prototype_2/lib/utils.ts) | Time and formatting helpers |
-| [`data.ts`](dashboard_prototype_2/lib/data.ts) | Older built-in sample data and the incident stages |
+| [`data.ts`](dashboard_prototype_2/lib/data.ts) | Filter options and the incident stages |
 | [`indra-dataset.json`](dashboard_prototype_2/public/data/indra-dataset.json) | The incidents shown on the dashboard |
 
 </details>
@@ -300,11 +302,6 @@ Located in [`weather_platform_v2/`](weather_platform_v2/). Full details are in i
 | Split | 70/15/15 train/val/test **by event**, so linked IMD and public rows never leak between splits. |
 | Load | `imd_clean`, `public_clean`, `rejected_records` (with stage and reason), `pipeline_runs`. |
 
-### Synthetic data
-The sample dataset is deliberately noisy and now includes the hard cases real posts have: posts with no hazard keyword, vague or sarcastic wording,
-questions, forecasts, mixed hazards, typos, SMS short-forms, Hinglish and Devanagari Hindi, weather words with no event behind them,
-and 2% label noise. Values follow IMD-style thresholds but are **not real observations**.
-
 </details>
 
 <details>
@@ -314,7 +311,6 @@ and 2% label noise. Values follow IMD-style thresholds but are **not real observ
 
 - **Model:** TF-IDF on words (1-2 grams) and characters (2-5 grams, so typos and Hinglish still match) feeding a logistic regression.
 - **Training:** train split to fit, validation split to tune, test split scored once.
-- **Honest test set:** [`tests/hand_labeled.csv`](weather_platform_v2/tests/hand_labeled.csv) holds 113 posts written by hand rather than generated.
 - **Recommended use:** a hybrid - keep the rule tag when a rule fires, ask the model otherwise.
 
 ```python
@@ -331,14 +327,12 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 
 | Where | Bug | Effect |
 |---|---|---|
-| Dashboard | KPI change figures (for example "+12.8%") and the System Health panel are hard-coded (kept on purpose for the demo) | Shown as demo values, not measurements |
-| Pipeline | About 12 genuine posts per 5,000 are wrongly rejected, mostly ones that describe an event without any weather word | Small data loss |
 | Pipeline | Duplicate detection works within one batch only | Reposts arriving in a later run are not caught |
 | Pipeline | Corrected IMD bulletins are not applied as updates; the first version wins | Corrections ignored |
 | Pipeline | MySQL support is implemented but never tested against a live server | Unknown |
 | IMD API | `districtwarning`, `state_district_rainfall_forecast`, `aws_data`, both nowcasts, the rainfall, basin, port and sea endpoints return HTTP 500 (IMD server side; tested 24 Dec 2026). `cyclonetrack` and `cyclonecou` return 403 (no access for this account); `cyclonewind` returns 404 | No official colour-coded warnings yet: live mode uses station observations (`current_wx`, `cityforecastloc`). The warning code path is ready and is used automatically once IMD serves it |
 | IMD API | The login token (JWT) expires after about 1 hour and comes from a teammate's portal account | Every live refresh needs a fresh token, so the site cannot refresh itself and goes STALE DATA 3 hours after the last run |
-| IMD API | The API key is bound to one static IP. The current key is for this Mac's home IP (`110.226.112.4`), which can change; Vercel has no fixed IP | Calls fail after an IP change until a key for the new IP is made; live fetching must run on the registered machine |
+| IMD API | The API key is bound to one static IP. The current key is for this Mac's home IP, which can change; Vercel has no fixed IP | Calls fail after an IP change until a key for the new IP is made; live fetching must run on the registered machine |
 | IMD live | Stations IMD lists without a state or coordinates (on 24 Dec: Banasthali Vidyapeeth) are rejected and logged | A few observations lost |
 | IMD live | Severity of observation-based incidents is INDRA's estimate from IMD thresholds, not an IMD warning colour | Said so in every alert; may differ from IMD's own warnings |
 | IMD live | Cold and heat wave rules use departure from normal only; IMD's absolute plains/hills/coastal thresholds need station classes the data does not give | Some cold or heat waves can be missed |
@@ -346,15 +340,14 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 
 **Limitations**
 
-- **Social media is still synthetic.** IMD data can now be live (station observations), but there are no social-media API keys, so live incidents are IMD-only and the classifier's accuracy on real posts is unknown.
+- **No social-media input yet.** Live incidents are IMD-only and there is no real training data for the classifier.
 - **The classifier only picks a hazard.** It does not decide whether a post is real; spam and relevance filters run first for that.
-- **Hand-written test set is small** (113 posts) and was written alongside the generator. A blind set from a teammate would be a fairer test.
 - **Model files are pickles.** Only load model files you trained yourself.
-- **The hosted dashboard is only as current as the last live run.** It shows IMD data from the last time `update_live.py` was run on the registered machine and pushed; Vercel cannot call IMD itself. After 3 hours without a run, the dashboard says STALE DATA rather than pretending to be live. (The generated 2022-2025 sample is labelled SAMPLE DATA if it is ever loaded again.)
+- **The hosted dashboard is only as current as the last live run.** It shows IMD data from the last time `update_live.py` was run on the registered machine and pushed; Vercel cannot call IMD itself. After 3 hours without a run, the dashboard says STALE DATA rather than pretending to be live.
 
 ## Roadmap
 
-- [ ] Blind evaluation set written by a teammate; re-score the classifier
+- [ ] Collect and hand-label real posts; train and score the classifier
 - [ ] Credibility model combining classifier output, corroboration, source trust and IMD match
 - [x] Pipeline-to-dashboard export (JSON file)
 - [ ] Replace the JSON file with a live API layer over the database
@@ -378,3 +371,4 @@ A team project for Smart India Hackathon. See the [contributors](https://github.
 
 **All rights reserved by the team.** You're welcome to read the code, but you may not copy, reuse, modify or deploy it without
 written permission from every member. Smart India Hackathon's own rules come first. See [LICENSE](LICENSE).
+

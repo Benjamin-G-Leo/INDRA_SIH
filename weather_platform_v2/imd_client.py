@@ -10,8 +10,12 @@ Every IMD call needs two headers:
   python imd_client.py fetch          # saves the INDRA endpoints to data/raw/imd/<endpoint>/<UTC time>.json
   python imd_client.py fetch --all    # every documented endpoint
 
-Secrets: IMD_API_KEY is read from the environment or weather_platform_v2/.env (git-ignored). The token file is
-git-ignored too. Raw responses are stored untouched so the conversion step (imd_live.py) can be re-run offline.
+Settings (see .env.example) come from the environment or weather_platform_v2/.env (git-ignored):
+  IMD_API_KEY                  required
+  IMD_JWT                      optional: a token pasted in by hand (e.g. from the portal's API Test Console)
+  IMD_EMAIL + IMD_PASSWORD     optional, for unattended servers: when no valid token is left, the client logs in by
+                               itself and saves only the new token. Set them in the server's secret settings, never in git.
+The token file is git-ignored too. Raw responses are stored untouched so imd_live.py can be re-run offline.
 """
 import argparse, base64, getpass, json, os, socket, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
@@ -110,9 +114,22 @@ def jwt_expiry(jwt):
     return None
 
 
+def credentials():
+    """(email, password) from IMD_EMAIL / IMD_PASSWORD, or None when either is missing."""
+    load_env()
+    email, password = os.environ.get("IMD_EMAIL", "").strip(), os.environ.get("IMD_PASSWORD", "")
+    return (email, password) if email and password else None
+
+
+def auto_login():
+    """Log in with IMD_EMAIL / IMD_PASSWORD (unattended servers). Returns the new token, or None without credentials."""
+    creds = credentials()
+    return login(*creds)["access_token"] if creds else None
+
+
 def token():
-    """A usable JWT: the saved login token first, then IMD_JWT from the environment / .env. Expired tokens are skipped,
-    so a stale IMD_JWT left in .env never hides a fresh login."""
+    """A usable JWT: the saved login token first, then IMD_JWT from the environment / .env, then a fresh automatic
+    login when IMD_EMAIL / IMD_PASSWORD are set. Expired tokens are skipped, so a stale IMD_JWT never hides a fresh one."""
     load_env()
     if os.path.exists(TOKEN_FILE):
         try:
@@ -126,7 +143,7 @@ def token():
     exp = jwt_expiry(env) if env else None
     if env and (exp is None or exp > time.time() + 30):
         return env
-    return None
+    return auto_login()
 
 
 # ---------------------------------------------------------------- calls
@@ -153,9 +170,13 @@ def get(endpoint, params=None, jwt=None):
     jwt = jwt or token()
     if not jwt:
         raise IMDError("no valid login token (missing or expired) - run: python imd_client.py login, "
-                       "or put a fresh token in .env as IMD_JWT=...")
+                       "put a fresh token in .env as IMD_JWT=..., or set IMD_EMAIL and IMD_PASSWORD for automatic login")
     url = f"{BASE}/api/v1/{endpoint}" + (("?" + urllib.parse.urlencode(params)) if params else "")
     status, body = _request(url, {"X-API-KEY": api_key(), "Authorization": f"Bearer {jwt}"})
+    if status == 401 and b"jwt" in body.lower() and credentials():
+        # Token rejected (expired or revoked early): log in once more and retry this call once.
+        jwt = auto_login()
+        status, body = _request(url, {"X-API-KEY": api_key(), "Authorization": f"Bearer {jwt}"})
     if status != 200:
         raise IMDError(f"{endpoint}: {explain(status, body)}")
     try:

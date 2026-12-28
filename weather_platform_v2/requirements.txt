@@ -3,3 +3,5 @@ pymysql>=1.1
 # For train_classifier.py:
 scikit-learn>=1.4
 joblib>=1.3
+# Only for uploading the dashboard file to S3 (update_live.py with INDRA_S3_BUCKET set):
+boto3>=1.34

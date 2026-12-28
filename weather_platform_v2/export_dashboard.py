@@ -12,7 +12,7 @@ How an incident is built (the pipeline never looks at ground-truth columns like 
      severity comes from the IMD colour, status becomes Verified, and the reading (temperature, rainfall ...) is shown
   4. incidents with 2+ posts or an IMD match are kept; the best --max-incidents are exported
   5. confidence = mean post credibility x 100 (same formula as the dashboard's prototype fixture)
-Everything is marked isSynthetic while the inputs are generated data.
+Inputs are real data, so every record is marked isSynthetic = False.
 """
 import argparse, json, os, sqlite3
 from collections import Counter
@@ -28,7 +28,7 @@ RAIN = {"Heavy Rainfall", "Very Heavy Rainfall", "Extremely Heavy Rainfall", "Fl
 WIND = {"Cyclone", "Extreme Wind", "Strong Surface Winds", "Squall", "Dust Storm", "Dust-Raising Winds"}
 HEAT = {"Heatwave", "Hot Day", "Hot & Humid", "Warm Night"}
 COLD = {"Cold Wave", "Cold Day", "Ground Frost"}
-DATA_SOURCE = "synthetic_pipeline"
+DATA_SOURCE = "pipeline"
 
 
 def parse_dt(s): return datetime.strptime(s, "%Y-%m-%d %H:%M:%S")
@@ -82,7 +82,7 @@ def imd_source_record(r):
                year=ist.year, month=ist.month, season=season(ist.month), stationId="IMD-" + (r["district"] or r["state"]).upper().replace(" ", "-")[:12],
                stationName=r["district"] or r["state"], state=r["state"], district=r["district"] or "", latitude=r["latitude"], longitude=r["longitude"],
                disasterType=r["hazard_type"], allHazards=[r["hazard_type"]],
-               dataSource="imd_api" if is_live(r) else DATA_SOURCE + "_imd", isSynthetic=not is_live(r))
+               dataSource="imd_api" if is_live(r) else DATA_SOURCE + "_imd", isSynthetic=False)
     for k, col in (("tempMaxC", "temp_max_c"), ("tempMinC", "temp_min_c"), ("rainfallMm", "rainfall_mm_24h")):
         if r[col] is not None: rec[k] = r[col]
     if SEV_MAP.get(r["severity"]): rec["imdAlertColor"] = (r["severity"] or "").lower()
@@ -108,7 +108,7 @@ def imd_only_incidents(imd_rows, used, start, max_n):
         inc = dict(incidentId=iid, eventType=hazard, place=place, state=state, latitude=rs[0]["latitude"], longitude=rs[0]["longitude"],
                    observedAt=iso(parse_dt(rs[0]["valid_at_utc"])), updatedAt=iso(max(parse_dt(r["issued_at_utc"] or r["valid_at_utc"]) for r in rs)),
                    severity=sev, sourceCount=len(rs), supportingSourceIds=[r["record_id"] for r in rs], status="Verified",
-                   dataSource="imd_api" if live else DATA_SOURCE + "_imd", isSynthetic=not live)
+                   dataSource="imd_api" if live else DATA_SOURCE + "_imd", isSynthetic=False)
         if district: inc["district"] = district
         incidents.append(inc)
         top = max(rs, key=lambda r: SEV_RANK[SEV_MAP[r["severity"]]])
@@ -121,7 +121,7 @@ def imd_only_incidents(imd_rows, used, start, max_n):
         alerts.append(dict(alertId=f"ALERT-{iid}", incidentId=iid, severity=sev, eventType=hazard, place=place, time=inc["updatedAt"],
                            text=text,
                            confidence="IMD bulletin", source=inc["dataSource"], status="Verified",
-                           createdAt=inc["observedAt"], updatedAt=inc["updatedAt"], isSynthetic=not live))
+                           createdAt=inc["observedAt"], updatedAt=inc["updatedAt"], isSynthetic=False))
         records += [imd_source_record(r) for r in rs]
     return incidents, alerts, records
 
@@ -156,7 +156,7 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd
                    observedAt=iso(c["t0"]), updatedAt=iso(max([c["t1"]] + [parse_dt(r["valid_at_utc"]) for r in c["imd"]])),
                    confidence=c["conf"], sourceCount=len(g), supportingSourceIds=[p["record_id"] for p in g],
                    status="Verified" if verified else "Detected",
-                   dataSource=DATA_SOURCE + ("+imd" if c["imd"] else ""), isSynthetic=True)
+                   dataSource=DATA_SOURCE + ("+imd" if c["imd"] else ""), isSynthetic=False)
         if district: inc["district"] = district
         if c["sev"]: inc["severity"] = c["sev"]
         ranked = sorted(c["imd"], key=lambda r: SEV_RANK[SEV_MAP.get(r["severity"])], reverse=True)
@@ -171,7 +171,7 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd
                                     f"{' verified against an IMD bulletin' if verified else ' matched with an IMD bulletin'}"
                                     f"{' (' + val + ')' if val else ''}.",
                                confidence=f"{c['conf']}%", source=inc["dataSource"], status=inc["status"],
-                               createdAt=inc["observedAt"], updatedAt=inc["updatedAt"], isSynthetic=True))
+                               createdAt=inc["observedAt"], updatedAt=inc["updatedAt"], isSynthetic=False))
 
         for p in g:
             low = "low_signal" in (p["qc_flags"] or "")
@@ -182,7 +182,7 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd
                 postedAt=iso(parse_dt(p["posted_at_utc"])), state=p["state"], locality=p["district"], latitude=p["latitude"], longitude=p["longitude"],
                 likes=p["likes"], reposts=p["shares"], disasterTypeClaimed=p["hazard"], isRealCrisis=not low, label="rumour" if low else "real",
                 linkedEventId=eid, credibilityScore=p["credibility"], urgency="high" if p["corroboration_count"] >= 3 else "medium" if p["corroboration_count"] >= 1 else "low",
-                dataSource=DATA_SOURCE, isSynthetic=True))
+                dataSource=DATA_SOURCE, isSynthetic=False))
         for r in c["imd"]:
             if r["record_id"] in seen_imd: continue
             seen_imd.add(r["record_id"]); source_records.append(imd_source_record(r))
@@ -192,14 +192,16 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd
         incidents += inc2; alerts += al2; source_records += rec2
 
     # dataAsOf: when the underlying data was observed/fetched (not when this file was written). The dashboard uses it
-    # to say how old the picture is; for the synthetic sample it is the newest incident time.
+    # to say how old the picture is; otherwise it is the newest incident time.
     as_of = data_as_of or (max(i["updatedAt"] for i in incidents) if incidents else None)
     return dict(schemaVersion=SCHEMA_VERSION, generatedAt=iso(datetime.now(timezone.utc).replace(tzinfo=None)),
                 dataAsOf=as_of, incidents=incidents, sourceRecords=source_records, alerts=alerts)
 
 
 def main(a):
-    if not os.path.exists(a.db): raise SystemExit(f"{a.db} not found - run  python ingest.py --reset  first")
+    if not os.path.exists(a.db):
+        raise SystemExit(f"{a.db} not found - for live IMD data run  python update_live.py  (it ingests and exports); "
+                         "for your own files run  python ingest.py --imd FILE --public FILE --reset  first")
     ds = build(sqlite3.connect(a.db), a.max_incidents, a.gap_hours, a.window_hours, not a.no_model, a.imd_only, a.max_imd_incidents,
                a.data_as_of)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)

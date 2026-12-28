@@ -11,7 +11,7 @@ This module provides:
 Existing dashboard types (Incident, Alert, Severity, LifecycleStage) are
 NOT modified. This module is additive.
 
-Prototype data is clearly labelled synthetic. The adapter uses supplied
+Every record states whether it is synthetic. The adapter uses supplied
 canonical values wherever available. Where the existing dashboard type
 requires a field that the canonical dataset does not provide, the
 fallback is documented as a prototype-only limitation — it is NOT
@@ -26,119 +26,6 @@ import type {
   Severity,
 } from './types'
 import type { Alert, Incident } from './types'
-import prototypeFixture from '@/test-data/indra-prototype.json'
-
-/* ------------------------------------------------------------------ */
-/*  Data-source interface                                             */
-/* ------------------------------------------------------------------ */
-
-export interface IncidentDataSource {
-  readonly schemaVersion: string
-  readonly generatedAt: string
-  /** Asynchronous dataset load. Called once; results are cached. */
-  loadDataset(): Promise<PrototypeDataset>
-  /** Convenience: incidents from the last successful load. */
-  getIncidents(): CanonicalIncident[]
-  /** Convenience: alerts from the last successful load. */
-  getAlerts(): CanonicalAlert[]
-  /** Convenience: source records from the last successful load. */
-  getSourceRecords(): import('./types').SourceRecord[]
-  isLoading(): boolean
-  getError(): Error | null
-}
-
-/* ------------------------------------------------------------------ */
-/*  Static prototype implementation                                   */
-/* ------------------------------------------------------------------ */
-
-export class StaticPrototypeDataSource implements IncidentDataSource {
-  private dataset: PrototypeDataset | null = null
-  private loading = false
-  private error: Error | null = null
-  private idMap = new Map<string, number>()
-  private nextNumericId = 1
-
-  constructor(private fixturePath: string) {}
-
-  readonly schemaVersion = '1.0.0'
-  readonly generatedAt = '2025-01-15T00:00:00Z'
-
-  async loadDataset(): Promise<PrototypeDataset> {
-    this.loading = true
-    this.error = null
-    try {
-      const dataset: PrototypeDataset = prototypeFixture as PrototypeDataset
-      this.validateDataset(dataset)
-      this.buildIdMap(dataset.incidents)
-      this.dataset = dataset
-      return dataset
-    } catch (err) {
-      this.error = err instanceof Error ? err : new Error(String(err))
-      throw this.error
-    } finally {
-      this.loading = false
-    }
-  }
-
-  getIncidents(): CanonicalIncident[] {
-    return this.dataset ? this.dataset.incidents : []
-  }
-
-  getAlerts(): CanonicalAlert[] {
-    return this.dataset ? this.dataset.alerts : []
-  }
-
-  getSourceRecords(): import('./types').SourceRecord[] {
-    return this.dataset ? this.dataset.sourceRecords : []
-  }
-
-  isLoading(): boolean {
-    return this.loading
-  }
-
-  getError(): Error | null {
-    return this.error
-  }
-
-  /** Deterministic, collision-checked mapping from canonical string ID
-   *  to the dashboard's numeric ID. Never falls back to 0. Throws on
-   *  duplicate or unmapped IDs. */
-  getNumericId(canonicalId: string): number {
-    const mapped = this.idMap.get(canonicalId)
-    if (mapped === undefined) {
-      throw new Error(`No numeric ID mapped for canonical incident "${canonicalId}"`)
-    }
-    return mapped
-  }
-
-  /** Reverse lookup for debugging / tests. */
-  getCanonicalId(numericId: number): string | undefined {
-    for (const [canonicalId, num] of this.idMap.entries()) {
-      if (num === numericId) return canonicalId
-    }
-    return undefined
-  }
-
-  private buildIdMap(incidents: CanonicalIncident[]): void {
-    this.idMap.clear()
-    this.nextNumericId = 1
-
-    const sorted = [...incidents].sort((a, b) =>
-      a.incidentId.localeCompare(b.incidentId)
-    )
-
-    for (const inc of sorted) {
-      if (this.idMap.has(inc.incidentId)) {
-        throw new Error(`Duplicate canonical incidentId: ${inc.incidentId}`)
-      }
-      this.idMap.set(inc.incidentId, this.nextNumericId++)
-    }
-  }
-
-  private validateDataset(dataset: PrototypeDataset): void {
-    validateDataset(dataset)
-  }
-}
 
 /** Checks a dataset against the schema contract. Throws on the first problem. */
 export function validateDataset(dataset: PrototypeDataset): void {

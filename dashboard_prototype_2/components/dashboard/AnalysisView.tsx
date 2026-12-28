@@ -4,7 +4,6 @@ import { useState, useMemo } from 'react'
 import { Bot } from 'lucide-react'
 import Panel from './Panel'
 import { Bars, Donut } from './Charts'
-import SystemHealth from './SystemHealth'
 import type { PublicReport } from '@/lib/types'
 import { useSharedFilters } from './FilterContext'
 import { isImdOnly } from '@/lib/utils'
@@ -341,7 +340,6 @@ export default function AnalysisView() {
         </Panel>
       </div>
 
-      <SystemHealth />
 
       <footer>
         <span>INDRA prototype · data from the weather_platform_v2 pipeline</span>

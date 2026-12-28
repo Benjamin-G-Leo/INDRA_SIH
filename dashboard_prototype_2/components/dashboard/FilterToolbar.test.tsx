@@ -1,30 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { useFilters } from './FilterToolbar'
-import { adaptIncidentToDashboard } from '@/lib/data-source'
-import type { Incident, Severity, LifecycleStage } from '@/lib/types'
-import prototypeFixture from '@/test-data/indra-prototype.json'
+import type { Incident } from '@/lib/types'
 
-function buildTestIdMap(canonicalIds: string[]): Map<string, number> {
-  const map = new Map()
-  let nextId = 1
-  const sorted = [...canonicalIds].sort((a, b) => a.localeCompare(b))
-  for (const id of sorted) {
-    map.set(id, nextId++)
-  }
-  return map
-}
+// Minimal unit-test inputs: only the fields the filters read.
+const make = (id: number, state: string, district: string, event: string, severity: string) =>
+  ({ id, state, district, event, severity }) as unknown as Incident
 
-const idMap = buildTestIdMap(
-  prototypeFixture.incidents.map(i => i.incidentId)
-)
-const testIncidents: Incident[] = prototypeFixture.incidents.map(inc =>
-  adaptIncidentToDashboard({
-    ...inc,
-    severity: inc.severity as Severity,
-    status: inc.status as LifecycleStage,
-  }, idMap)
-)
+const testIncidents: Incident[] = [
+  make(1, 'Uttar Pradesh', 'Gomti Nagar', 'Cold Wave', 'moderate'),
+  make(2, 'Uttar Pradesh', 'Lucknow', 'Fog', 'high'),
+  make(3, 'Kerala', 'Kochi', 'Heavy Rainfall', 'critical'),
+]
 
 describe('useFilters', () => {
   it('returns all incidents when no filters applied', () => {

@@ -1,5 +1,14 @@
 # Changelog
 
+## Pass 6 - live-only codebase, settings for AWS
+- **Changed:** main now holds only the live version (Varsha's "INDRA SIH ver 1"): the synthetic data generator, sample
+  CSVs, hand-written test set, System Health panel, demo KPI changes and the old `weather_platform/` folder are removed
+  (still in git history and on the frozen `showcase` branch). `ingest.py` refuses to run without real input files.
+- **Added:** `.env.example` templates; automatic IMD login from `IMD_EMAIL` / `IMD_PASSWORD` when no valid token is left,
+  with one retry when IMD rejects a token; optional S3 upload of the dashboard file (`INDRA_S3_BUCKET`, boto3);
+  AWS setup guide in the README. 45 tests.
+- **Fixed:** `export_dashboard.py`'s missing-database message pointed at a command that no longer works on its own.
+
 ## Pass 5 - live status, not old records
 - **Fixed:** the hosted dashboard showed the 29 Oct synthetic sample (incidents dated 2022-2025, labelled IMD-verified)
   under FRESH / LIVE badges that only meant "file re-read". It now shows today's live IMD data.
