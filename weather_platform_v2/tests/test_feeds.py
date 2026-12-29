@@ -166,6 +166,35 @@ class NewsAndQuakes(unittest.TestCase):
         self.assertEqual((rows[0]["source"], rows[0]["source_handle"]), ("news", "The Economic Times"))
         self.assertEqual(skipped, {"news_older_than_window": 1})
 
+    def test_newspaper_feeds_keep_only_hazard_headlines(self):
+        paper = """<?xml version="1.0"?><rss><channel>
+<item><title>J&amp;amp;K avalanche toll rises to 23</title><link>https://p/1</link><pubDate>Tue, 29 Dec 2026 11:00:00 GMT</pubDate></item>
+<item><title>Parliament session to begin next week</title><link>https://p/2</link><pubDate>Tue, 29 Dec 2026 11:00:00 GMT</pubDate></item>
+</channel></rss>"""
+        with tempfile.TemporaryDirectory() as tmp:
+            write(os.path.join(tmp, f"{STAMP}.json"), json.dumps([{"name": "Hindustan Times", "kind": "publisher", "xml": paper},
+                                                                  {"name": "Google News 1", "kind": "search", "xml": NEWS_RSS}]))
+            rows, skipped = feeds.convert_news(NOW, tmp)
+        by_text = {r["text"]: r for r in rows}
+        self.assertEqual(by_text["J&K avalanche toll rises to 23"]["source_handle"], "Hindustan Times")   # double escaping undone
+        self.assertNotIn("Parliament session to begin next week", by_text)
+        self.assertEqual(skipped.get("news_not_about_a_hazard"), 1)
+        self.assertIn("J&K avalanche death toll rises to 17", by_text)                                  # search results unfiltered
+
+    def test_news_fetch_survives_google_refusing(self):
+        import urllib.error
+        def get(url):
+            if "news.google.com" in url:
+                raise urllib.error.HTTPError(url, 429, "Too Many Requests", None, None)
+            return NEWS_RSS_2.encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = feeds.fetch_news(tmp, get, delay=0)
+            with open(feeds.newest(tmp, "json")[0], encoding="utf-8") as f:
+                docs = json.load(f)
+        self.assertIn(f"{len(feeds.PUBLISHER_FEEDS)} of {len(feeds.PUBLISHER_FEEDS) + 2} feeds", summary)
+        self.assertIn("Google News 1 (429)", summary)
+        self.assertTrue(all(d["kind"] == "publisher" for d in docs))
+
     def test_earthquakes_in_india_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             write(os.path.join(tmp, f"{STAMP}.json"), json.dumps(USGS))

@@ -2,7 +2,9 @@
 
 ## Pass 8 - automatic refresh
 - **Added:** GitHub Actions workflow that runs the live update every 30 minutes without IMD and pushes the data file
-  (`.github/workflows/live-update.yml`); `update_live.py --no-imd` to skip IMD entirely. 59 Python tests.
+  (`.github/workflows/live-update.yml`); `update_live.py --no-imd` to skip IMD entirely.
+- **Added:** six newspapers' own RSS feeds beside Google News (which refuses GitHub's servers); a failing feed is
+  skipped, and newspaper headlines are kept only if they name a hazard. 61 Python tests.
 
 ## Pass 7 - official alerts and news beside IMD
 - **Added:** `feeds.py` - NDMA SACHET alerts (state disaster authorities, IMD centres), USGS earthquakes and Google News

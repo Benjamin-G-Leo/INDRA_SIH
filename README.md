@@ -153,7 +153,8 @@ SACHET, USGS and news need no key or setup. Without working IMD credentials, `up
 **Automatic refresh (GitHub Actions).** [`.github/workflows/live-update.yml`](.github/workflows/live-update.yml) runs
 `update_live.py --no-imd` on GitHub's servers every 30 minutes, free, and pushes the new data file to `main`, so Vercel
 redeploys the working site and it never goes STALE. IMD is skipped there because GitHub has no IMD-registered IP; IMD
-belongs on the AWS server below. Run it by hand or pause it from the repository's **Actions** tab. Because the bot
+belongs on the AWS server below. Google News refuses GitHub's shared servers (HTTP 429), so there the news comes from the
+newspapers' own feeds. Run it by hand or pause it from the repository's **Actions** tab. Because the bot
 pushes to `main` every 30 minutes, run `git pull` before you push, and do not commit `indra-dataset.json` by hand.
 Once the AWS server publishes to S3 and the site reads from there, disable this workflow so only one copy updates.
 `update_live.py` overwrites `dashboard_prototype_2/public/data/indra-dataset.json`; commit and push it to update the hosted
@@ -209,7 +210,7 @@ tested and is used automatically once IMD serves it.
 |---|---|---|
 | **NDMA SACHET** (national Common Alerting Protocol system) | Alerts still in force from state disaster authorities (SDMAs) and IMD centres: fog, thunderstorm and lightning, hail, avalanche, cold day, heavy snow, flood, cyclone ... | Official warnings. CAP severity Extreme / Severe / Moderate is shown as Red / Orange / Yellow |
 | **USGS** earthquake feed | Earthquakes of magnitude 3+ with an epicentre in India in the last 24 hours | Official observations (level estimated from magnitude) |
-| **Google News** search feeds | Disaster headlines about India from the last 24 hours | Public reports: cleaned, spam- and relevance-filtered, placed from the headline text, and linked to official records for the same state and hazard |
+| **News**: Google News searches plus six newspapers' own feeds (The Hindu, Indian Express, Hindustan Times, Times of India, NDTV, News18) | Disaster headlines about India from the last 24 hours (newspaper feeds filtered to headlines that name a hazard) | Public reports: cleaned, spam- and relevance-filtered, placed from the headline text, and linked to official records for the same state and hazard |
 
 **First run (29 Dec 2026):** 100 SACHET alerts (17 in force, merged into 12 state/hazard warnings: avalanches in Ladakh and
 J&K, very dense fog in Uttar Pradesh, hail in Uttarakhand ...), 188 headlines and no Indian earthquake above magnitude 3.

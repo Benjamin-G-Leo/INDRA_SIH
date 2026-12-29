@@ -5,7 +5,7 @@ Free public feeds for INDRA, beside the IMD API. None of them needs an API key.
                    regional centres, CWC and INCOIS publish their public alerts there: fog, thunderstorm, avalanche,
                    flood, cyclone ... -> official 'warning' rows, same format as imd_live.py writes.
   * USGS         - earthquakes in and around India (magnitude 3+)              -> official 'observation' rows.
-  * Google News  - news headlines about disasters in India (search RSS)       -> public report rows, which the
+  * News         - disaster headlines from Google News searches and six newspapers' own feeds -> public report rows, which the
                    pipeline filters for spam / relevance like any other public post and links to official alerts.
 
   python feeds.py            # fetch all three, then convert the newest snapshots and print a summary
@@ -44,6 +44,16 @@ NEWS_QUERIES = [
     "heatwave OR \"cold wave\" OR \"dense fog\" OR lightning OR hailstorm OR \"heavy rain\" OR snowfall OR \"dust storm\"",
 ]
 NEWS_FEED = "https://news.google.com/rss/search?q={q}&hl=en-IN&gl=IN&ceid=IN:en"
+# Newspapers' own India-news feeds. They also work where Google News refuses requests (e.g. GitHub's shared servers);
+# they carry all kinds of news, so only headlines that name a hazard are kept.
+PUBLISHER_FEEDS = {
+    "The Hindu": "https://www.thehindu.com/news/national/feeder/default.rss",
+    "The Indian Express": "https://indianexpress.com/section/india/feed/",
+    "Hindustan Times": "https://www.hindustantimes.com/feeds/rss/india-news/rssfeed.xml",
+    "The Times of India": "https://timesofindia.indiatimes.com/rssfeeds/-2128936835.cms",
+    "NDTV": "https://feeds.feedburner.com/ndtvnews-india-news",
+    "News18": "https://www.news18.com/commonfeeds/v1/eng/rss/india.xml",
+}
 CAP = {"c": "urn:oasis:names:tc:emergency:cap:1.2"}
 MAX_NEW_ALERTS = 200          # per run; the feed lists the latest ~100
 POLITE_DELAY = 0.3            # seconds between requests to the same site
@@ -128,13 +138,23 @@ def fetch_sachet(folder=SACHET_DIR, get=http_get, delay=POLITE_DELAY):
 
 
 def fetch_news(folder=NEWS_DIR, get=http_get, delay=POLITE_DELAY):
-    """Both searches go into one snapshot: a JSON list of the raw RSS documents."""
-    docs = []
-    for q in NEWS_QUERIES:
-        docs.append(get(NEWS_FEED.format(q=urllib.parse.quote_plus(f"({q}) india when:1d"))).decode("utf-8", "replace"))
+    """Google News searches plus the newspapers' own feeds, in one snapshot: a JSON list of
+    {"name", "kind": "search" | "publisher", "xml"}. A feed that fails is skipped; at least one must work."""
+    sources = [(f"Google News {i + 1}", "search", NEWS_FEED.format(q=urllib.parse.quote_plus(f"({q}) india when:1d")))
+               for i, q in enumerate(NEWS_QUERIES)]
+    sources += [(name, "publisher", url) for name, url in PUBLISHER_FEEDS.items()]
+    docs, failed = [], []
+    for name, kind, url in sources:
+        try:
+            docs.append({"name": name, "kind": kind, "xml": get(url).decode("utf-8", "replace")})
+        except (urllib.error.URLError, OSError) as e:
+            failed.append(f"{name} ({getattr(e, 'code', type(e).__name__)})")
         time.sleep(delay)
+    if not docs:
+        raise OSError("no news feed answered: " + ", ".join(failed))
     path = save(folder, "json", json.dumps(docs, ensure_ascii=False).encode("utf-8"))
-    return f"{os.path.relpath(path, HERE)} ({sum(d.count('<item>') for d in docs)} headlines)"
+    note = f"; failed: {', '.join(failed)}" if failed else ""
+    return f"{os.path.relpath(path, HERE)} ({len(docs)} of {len(sources)} feeds{note})"
 
 
 def fetch_usgs(folder=USGS_DIR, get=http_get):
@@ -358,15 +378,21 @@ def convert_news(now=None, folder=NEWS_DIR, max_age_hours=6.0, window_hours=24):
         docs = json.load(f)
     rows, seen, skipped = [], set(), {}
     for doc in docs:
+        if isinstance(doc, str):                                   # snapshots saved before publisher feeds existed
+            doc = {"name": "Google News", "kind": "search", "xml": doc}
         try:
-            items = list(news_items(doc))
+            items = list(news_items(doc["xml"]))
         except BAD_XML:
             skipped["news_bad_xml"] = skipped.get("news_bad_xml", 0) + 1
             continue
         for title, link, pub, source in items:
-            title = html.unescape(title).strip()
+            title = html.unescape(html.unescape(title)).strip()   # some feeds escape twice ("J&amp;amp;K")
+            source = source or (doc["name"] if doc["kind"] == "publisher" else "")
             if source and title.endswith(" - " + source):
                 title = title[: -len(source) - 3].strip()
+            if doc["kind"] == "publisher" and not P.classify_hazard(P.clean_text(title)["text_clean"])[0]:
+                skipped["news_not_about_a_hazard"] = skipped.get("news_not_about_a_hazard", 0) + 1
+                continue
             try:
                 posted = parsedate_to_datetime(pub).astimezone(timezone.utc).replace(tzinfo=None)
             except (TypeError, ValueError):
@@ -376,7 +402,7 @@ def convert_news(now=None, folder=NEWS_DIR, max_age_hours=6.0, window_hours=24):
                 skipped["news_older_than_window"] = skipped.get("news_older_than_window", 0) + 1
                 continue
             key = re.sub(r"\W+", " ", title.lower()).strip()
-            if key in seen:                                       # same headline from both searches
+            if key in seen:                                       # same headline from two feeds
                 continue
             seen.add(key)
             rows.append(dict(record_id="NEWS-" + hashlib.sha1((link or title).encode()).hexdigest()[:14], source="news",
