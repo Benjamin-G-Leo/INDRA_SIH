@@ -22,6 +22,10 @@ const SEVERITY_RANK: Record<string, number> = {
 
 type SeverityLevel = 'critical' | 'high' | 'moderate' | 'low'
 
+/** Group name for incidents with no single district (e.g. an alert covering a whole state). */
+export const STATEWIDE = 'State-wide'
+const districtOf = (inc: Incident) => inc.district || STATEWIDE
+
 export default function SelectedIncidentReport({
   incident,
   filteredIncidents,
@@ -58,7 +62,7 @@ export default function SelectedIncidentReport({
     }
     if (selectedDistrict) {
       const districtMatches = filteredIncidents.some(
-        inc => inc.state === selectedState && inc.district === selectedDistrict
+        inc => inc.state === selectedState && districtOf(inc) === selectedDistrict
       )
       if (!districtMatches) setSelectedDistrict(null)
     }
@@ -81,7 +85,7 @@ export default function SelectedIncidentReport({
   useEffect(() => {
     if (incident) {
       setSelectedState(incident.state)
-      setSelectedDistrict(incident.district)
+      setSelectedDistrict(districtOf(incident))
     }
   }, [incident?.id, navKey])
 
@@ -110,7 +114,7 @@ export default function SelectedIncidentReport({
     : filteredIncidents
 
   const districtGroups = stateFilteredIncidents.reduce((acc, inc) => {
-    const key = inc.district || 'Unknown'
+    const key = districtOf(inc)
     if (!acc[key]) acc[key] = { district: key, count: 0, maxSeverity: 'low' as SeverityLevel }
     acc[key].count++
     if (SEVERITY_RANK[inc.severity] < SEVERITY_RANK[acc[key].maxSeverity]) {
@@ -130,7 +134,7 @@ export default function SelectedIncidentReport({
   // Level 3: Filter by state + district
   const areaIncidents = filteredIncidents.filter(inc => {
     if (selectedState && inc.state !== selectedState) return false
-    if (selectedDistrict && inc.district !== selectedDistrict) return false
+    if (selectedDistrict && districtOf(inc) !== selectedDistrict) return false
     return true
   }).sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity])
 
@@ -239,7 +243,8 @@ export default function SelectedIncidentReport({
                   </span>
                   <h3>{inc.event}</h3>
                   <p className="report-location">
-                    {inc.place} · {inc.state}, {inc.district}
+                    {inc.district ? `${inc.place} · ${inc.state}, ${inc.district}`
+                      : inc.place && inc.place !== inc.state ? `${inc.place} · ${inc.state} (state-wide)` : `${inc.state} (state-wide)`}
                   </p>
                 </div>
                 <div className="report-value">

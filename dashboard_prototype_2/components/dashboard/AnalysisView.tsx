@@ -96,6 +96,7 @@ export default function AnalysisView() {
   }, [windowStart, bucketConfig])
 
   const maxCount = Math.max(1, ...timeSeriesData.map(d => d.count))
+  const PLOT_H = 200   // of the 210-unit chart height, so the top label (maxCount) lines up with the line's peak
   const totalReports = timeSeriesData.reduce((s, d) => s + d.count, 0)
 
   const reportsBySource = useMemo(() => countBy(filteredReports.map(r => r.source), 8), [filteredReports])
@@ -105,8 +106,12 @@ export default function AnalysisView() {
   const summary = useMemo(() => {
     const n = filteredIncidents.length
     const verified = filteredIncidents.filter(i => i.status === 'Verified').length
-    const avgConfidence = n ? Math.round(filteredIncidents.reduce((s, i) => s + i.confidence, 0) / n) : 0
+    // Official-only incidents (IMD / SACHET / USGS) have no AI score, so they are left out of the average.
+    const scoredIncidents = filteredIncidents.filter(i => !isImdOnly(i.source, i.reports, i.confidence))
+    const avgConfidence = scoredIncidents.length
+      ? Math.round(scoredIncidents.reduce((s, i) => s + i.confidence, 0) / scoredIncidents.length) : 0
     const scored = filteredReports.filter(r => typeof r.credibilityScore === 'number')
+    const platforms = new Set(filteredReports.map(r => r.source)).size
     const reliability = scored.length ? (scored.reduce((s, r) => s + (r.credibilityScore ?? 0), 0) / scored.length) * 100 : 0
     return {
       incidents: n,
@@ -115,8 +120,9 @@ export default function AnalysisView() {
       verifiedPct: n ? Math.round((verified / n) * 100) : 0,
       avgConfidence,
       reliability,
-      platforms: new Set(filteredReports.map(r => r.source)).size,
-      level: avgConfidence >= 75 ? 'High' : avgConfidence >= 50 ? 'Medium' : 'Low',
+      platforms,
+      // Same rule as the incident cards: agreement across independent platforms, not model confidence.
+      level: platforms >= 3 ? 'High' : platforms === 2 ? 'Medium' : 'Low',
     }
   }, [filteredIncidents, filteredReports])
 
@@ -147,9 +153,10 @@ export default function AnalysisView() {
             <p className="caption">District filtering for public reports uses reported locality and may not exactly match official district boundaries.</p>
             <div className="line-chart">
               <div className="y-axis">
+                {/* evenly spaced labels for an evenly spaced (linear) scale */}
                 <span>{maxCount}</span>
-                <span>{Math.ceil(maxCount / 2)}</span>
-                <span>{Math.ceil(maxCount / 4)}</span>
+                <span>{Math.round((maxCount * 2) / 3)}</span>
+                <span>{Math.round(maxCount / 3)}</span>
                 <span>0</span>
               </div>
               <svg viewBox={`0 0 ${60 + xLabels.length * 48} 210`} preserveAspectRatio="none" role="img" aria-label="Incident reports trend chart">
@@ -165,7 +172,7 @@ export default function AnalysisView() {
                     `M60 210`,
                     ...timeSeriesData.map((d, i) => {
                       const x = 60 + i * 48;
-                      const y = 210 - (d.count / maxCount) * 160;
+                      const y = 210 - (d.count / maxCount) * PLOT_H;
                       return `L${x} ${y}`;
                     }),
                     `L${60 + (timeSeriesData.length - 1) * 48} 210`,
@@ -175,10 +182,10 @@ export default function AnalysisView() {
                 <path
                   className="line"
                   d={[
-                    `M60 ${210 - (timeSeriesData[0].count / maxCount) * 160}`,
+                    `M60 ${210 - (timeSeriesData[0].count / maxCount) * PLOT_H}`,
                     ...timeSeriesData.map((d, i) => {
                       const x = 60 + i * 48;
-                      const y = 210 - (d.count / maxCount) * 160;
+                      const y = 210 - (d.count / maxCount) * PLOT_H;
                       return `L${x} ${y}`;
                     }),
                   ].join(' ')}

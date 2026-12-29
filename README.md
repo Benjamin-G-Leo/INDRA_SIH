@@ -21,7 +21,7 @@
 
 ---
 
-> **Working prototype on live, real data.** One command ([live data](#3-live-imd-data)) collects official alerts from the
+> **Working prototype on live, real data.** One command ([live data](#3-live-data)) collects official alerts from the
 > IMD API, NDMA SACHET (state disaster authorities and IMD centres) and USGS (earthquakes), plus news headlines as public
 > reports, and the pipeline links the two. Instagram and X are not used: they forbid scraping and their APIs need paid
 > or approved access ([why](#other-live-sources-no-api-key)).
@@ -30,30 +30,34 @@
 
 | | |
 |---|---|
-| **23** | hazard types recognised, in English, Hindi and Hinglish |
+| **4** | live sources, none of them simulated: IMD, NDMA SACHET, USGS and news headlines |
+| **27** | hazard types recognised, in English, Hindi and Hinglish (weather, plus avalanche, landslide, earthquake and tsunami) |
+| **16 incidents, 10 verified** | from the live run at 18:32 IST on 29 Dec 2026 (shown in the screenshots): 11 official alerts and 188 headlines in, 12 headlines rejected as off-topic or duplicates |
 
 People post about a flood long before it reaches an official bulletin, but those posts are full of spam, jokes and repeats.
-INDRA combines both: the speed of public reports with the trust of official warnings from the India Meteorological Department
-(IMD).
+INDRA combines both: the speed of public reports (today, news headlines) with the trust of official warnings from the India
+Meteorological Department (IMD), state disaster management authorities (via NDMA SACHET) and USGS.
 
 ## How it works
 
 ```mermaid
 flowchart TB
   I["IMD API<br/>observations, warnings"] --> C["Clean<br/>units, time, place"]
-  P["Public posts<br/>English, Hindi, Hinglish"] --> C
+  S["NDMA SACHET<br/>state & IMD alerts"] --> C
+  U["USGS<br/>earthquakes"] --> C
+  P["Public reports<br/>news headlines"] --> C
   C --> F["Filter<br/>spam, off-topic, duplicates"]
-  F --> H["Classify<br/>23 hazards, rules + ML"]
-  H --> V["Verify<br/>credibility, IMD match"]
+  F --> H["Classify<br/>27 hazards, rules + ML"]
+  H --> V["Verify<br/>credibility, official match"]
   V --> DB[("SQLite / MySQL")]
   DB --> D["Live dashboard"]
   D -.->|planned| E["Emergency alerts"]
 ```
 
-1. **Collect** official IMD observations/warnings and public reports.
+1. **Collect** official records (IMD observations and warnings, SACHET alerts, USGS earthquakes) and public reports (news headlines).
 2. **Clean** the raw data: normalise timestamps, units, place names and text in English, Hindi and Hinglish.
 3. **Filter** spam and irrelevant posts, and remove duplicates and reposts.
-4. **Classify** each post into one of 23 hazard types (rule-based tagger plus a machine-learning model).
+4. **Classify** each post into one of 27 hazard types (rule-based tagger plus a machine-learning model).
 5. **Verify** by scoring credibility and counting independent corroborating reports.
 6. **Act** - show confirmed incidents on the dashboard and alert emergency services (alerting is planned).
 
@@ -76,7 +80,7 @@ runs in a cricket match.
 | News 0.75 · citizen app 0.55 · Facebook 0.45 · X 0.40 · YouTube 0.30 · WhatsApp forward 0.25 | **+** exact location, photo or video, a measurement, a large following, and up to 0.20 for other people reporting the same thing<br>**−** weak evidence that it's about weather |
 
 **Is it one event?** Posts about the same hazard in the same state are joined into one incident until there's a 6-hour gap. A
-matching IMD bulletin verifies it and sets its severity.
+matching official record (IMD, SACHET or USGS) verifies it and sets its severity.
 
 ## Why these tools
 
@@ -131,7 +135,7 @@ npm run build && npm start     # production build
 ```
 To refresh the data, re-run `python export_dashboard.py` in `weather_platform_v2/` and reload the page (the dashboard also re-reads the file every 10 seconds).
 
-### 3. Live IMD data
+### 3. Live data
 IMD calls need two things: an **API key** bound to the static public IP of the machine making the calls, and a
 **login token** (JWT) from the IMD portal account, valid about 1 hour. Both are kept out of git.
 ```bash
@@ -141,10 +145,12 @@ python imd_client.py login                # account owner types the portal passw
 #   ...or, if the owner is elsewhere: portal > API Test Console > "Generate Sample JWT From Session",
 #   then add  IMD_JWT=eyJ...  to .env
 python imd_client.py check                # says exactly what is wrong: key, token or IP (and shows the IP IMD sees)
-python update_live.py                     # fetch -> clean -> weather_live.db -> dashboard file (real IMD data only)
+python update_live.py                     # IMD + SACHET + USGS + news -> clean -> weather_live.db -> dashboard file
+python feeds.py                           # optional: just fetch and show what SACHET, USGS and news give right now
 ```
+SACHET, USGS and news need no key or setup. Without working IMD credentials, `update_live.py` still runs on those three.
 `update_live.py` overwrites `dashboard_prototype_2/public/data/indra-dataset.json`; commit and push it to update the hosted
-dashboard (or let it upload to S3, below). Use `--offline` to rebuild from the last saved IMD snapshots without calling IMD.
+dashboard (or let it upload to S3, below). Use `--offline` to rebuild from the last saved snapshots without fetching, and `--no-feeds` for IMD only.
 
 ### 4. Settings
 All secrets and settings live outside git, in environment variables or a git-ignored `.env` file. The templates list every one:
@@ -173,8 +179,8 @@ All secrets and settings live outside git, in environment variables or a git-ign
 5. **Point the dashboard at S3.** In Vercel, set `NEXT_PUBLIC_DATASET_URL` to the S3 URL that `update_live.py` prints, and
    redeploy once. From then on the site updates within a minute of each run, with no git commits.
 
-If a run fails (IMD down, wrong IP, bad login), nothing is uploaded and the site keeps the last good data; its badge turns
-**STALE DATA** after 3 hours.
+If IMD is down or rejects the key, IP or login, the run carries on with SACHET, USGS and news. Only if every source fails
+is nothing uploaded; the site then keeps the last good data and its badge turns **STALE DATA** after 3 hours.
 
 **Only current data is shown.** A station reading older than 6 hours (two IMD report times) is dropped, temperature
 reports count only for their own IMD day, warning days that are over are dropped, and `update_live.py` refuses to publish
@@ -229,36 +235,36 @@ Do all development on `main` (or feature branches). Do not push to `showcase` un
 see: the `indra-showcase` project's production branch is `showcase`, so a push there goes live on the judges' site
 within about a minute, and pushes to any other branch are ignored by that project.
 
-**Working version:** <https://indra-dashboard-zeta.vercel.app>. Hosted on Vercel from the `dashboard_prototype_2/` folder and linked to this repository. The site serves the committed `public/data/indra-dataset.json`; to update it, run `export_dashboard.py`, then commit and push. Vercel installs with `npm ci` (set in the project settings).
+**Working version:** <https://indra-dashboard-zeta.vercel.app>. Hosted on Vercel from the `dashboard_prototype_2/` folder and linked to this repository. The site serves the committed `public/data/indra-dataset.json` (until `NEXT_PUBLIC_DATASET_URL` points it at S3); to update it, run `update_live.py`, then commit and push. Vercel installs with `npm ci` (set in the project settings).
 
 - **Home:** filter toolbar, a live intelligence map of India (markers coloured by IMD severity), an incident report panel that drills from state to district to incident, KPI cards, and a red/orange/yellow alert stream.
 - **Analysis:** reports over time (1H to 1Y), incidents by type and state, reports by source, top incidents by confidence, and reliability figures.
 - **Help and Privacy** pages, light/dark theme, and an accessible skip link.
 
-See the [full home page](Project%20Report/screenshots/dashboard_home.png), or these two views:
+Screenshots from the live run on 29 Dec 2026: the [full home page](docs/screenshots/dashboard_home.png), or these two views:
 
 | Incident detail | Analysis |
 |---|---|
-| ![Incident detail](Project%20Report/screenshots/dashboard_incident_detail.png) | ![Analysis page](Project%20Report/screenshots/dashboard_analysis.png) |
+| ![Incident detail: the J&K avalanche, 22 news reports verified against the J&K SDMA's SACHET alert](docs/screenshots/dashboard_incident_detail.png) | ![Analysis page](docs/screenshots/dashboard_analysis.png) |
 
 ### From pipeline to dashboard
 `weather_platform_v2/export_dashboard.py` turns the cleaned database into `dashboard_prototype_2/public/data/indra-dataset.json` (schema 1.0.0, defined in `lib/types.ts`):
 
 1. Every clean public post gets a hazard: the rule tag if a rule fired, otherwise the ML model's guess. Ground-truth columns are never used.
 2. Posts with the same state and hazard are chained into one **incident** while no gap exceeds 6 hours.
-3. An **IMD bulletin** for the same state and hazard inside that window *verifies* the incident: it sets the severity colour (Red, Orange, Yellow, Green) and supplies the reading (for example 48.2 C or 341 mm).
-4. **Confidence** is the mean credibility of the supporting posts. Alerts are created only where IMD gives a severity.
+3. An **official record** (IMD bulletin or observation, SACHET alert, USGS earthquake) for the same state and hazard inside that window *verifies* the incident: it sets the severity colour (Red, Orange, Yellow, Green) and, for IMD, supplies the reading (for example 48.2 C or 341 mm). A SACHET alert counts for as long as it is in force.
+4. **Confidence** is the mean credibility of the supporting posts. Alerts are created only where an official source gives a severity. With `--imd-only` (live mode), official records that no report matched become incidents of their own.
 5. The dashboard loads and validates the file. If it is missing, it shows an error and does **not** fall back to other data.
 
 Options (`--max-incidents`, `--gap-hours`, `--window-hours`, `--no-model`) are described in the [pipeline README](weather_platform_v2/README.md).
 
-The source consensus on incident cards is measured (High for 3+ independent platforms, Medium for 2, Low otherwise; "IMD only" for incidents with no public reports).
+The source consensus on incident cards is measured (High for 3+ independent platforms, Medium for 2, Low otherwise; "IMD only", "SACHET only" or "USGS only" for incidents with no public reports).
 
 ## Repository layout
 
 | Path | What it is |
 |---|---|
-| [`weather_platform_v2/`](weather_platform_v2/) | **Current data pipeline.** Live IMD API client, cleaning pipeline, evaluation, and the ML hazard classifier. Start here. |
+| [`weather_platform_v2/`](weather_platform_v2/) | **Current data pipeline.** Live IMD API client, SACHET / USGS / news feeds, cleaning pipeline, and the ML hazard classifier. Start here. |
 | [`dashboard_prototype_2/`](dashboard_prototype_2/) | **Current dashboard** (Next.js): map, KPI cards, alerts and analysis. Reads the JSON exported by the pipeline. |
 | [`Project Report/`](Project%20Report/) | PDF report of the data-pipeline and ML work. |
 
@@ -321,7 +327,7 @@ Located in [`weather_platform_v2/`](weather_platform_v2/). Full details are in i
 | Spam filter | Link shorteners, promo and scam phrases, phone numbers, hashtag/caps/emoji bursts, follower-versus-share anomalies. |
 | Relevance filter | English/Hinglish/Hindi weather lexicon plus impact cues, with figurative and entertainment contexts rejected (cricket, movies, stocks, ...). |
 | Deduplicate | IMD re-issued bulletins; public exact copies, reposts and near-duplicates. |
-| Categorise | Rule-based multilingual tagger for 23 hazards, completed by the ML classifier. |
+| Categorise | Rule-based multilingual tagger for 27 hazards, completed by the ML classifier. |
 | Score | Corroboration count and a 0-1 credibility score per post. |
 | Split | 70/15/15 train/val/test **by event**, so linked IMD and public rows never leak between splits. |
 | Load | `imd_clean`, `public_clean`, `rejected_records` (with stage and reason), `pipeline_runs`. |
@@ -331,7 +337,7 @@ Located in [`weather_platform_v2/`](weather_platform_v2/). Full details are in i
 <details>
 <summary><b>ML hazard classifier</b></summary>
 
-[`weather_platform_v2/train_classifier.py`](weather_platform_v2/train_classifier.py) trains a text classifier that labels a post with one of the 23 hazards.
+[`weather_platform_v2/train_classifier.py`](weather_platform_v2/train_classifier.py) trains a text classifier that labels a post with one of the 27 hazards.
 
 - **Model:** TF-IDF on words (1-2 grams) and characters (2-5 grams, so typos and Hinglish still match) feeding a logistic regression.
 - **Training:** train split to fit, validation split to tune, test split scored once.
@@ -355,8 +361,11 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 | Pipeline | Corrected IMD bulletins are not applied as updates; the first version wins | Corrections ignored |
 | Pipeline | MySQL support is implemented but never tested against a live server | Unknown |
 | IMD API | `districtwarning`, `state_district_rainfall_forecast`, `aws_data`, both nowcasts, the rainfall, basin, port and sea endpoints return HTTP 500 (IMD server side; tested 24 Dec 2026). `cyclonetrack` and `cyclonecou` return 403 (no access for this account); `cyclonewind` returns 404 | No official colour-coded warnings yet: live mode uses station observations (`current_wx`, `cityforecastloc`). The warning code path is ready and is used automatically once IMD serves it |
-| IMD API | The login token (JWT) expires after about 1 hour and comes from a teammate's portal account | Every live refresh needs a fresh token, so the site cannot refresh itself and goes STALE DATA 3 hours after the last run |
-| IMD API | The API key is bound to one static IP. The current key is for this Mac's home IP, which can change; Vercel has no fixed IP | Calls fail after an IP change until a key for the new IP is made; live fetching must run on the registered machine |
+| IMD API | The login token (JWT) expires after about 1 hour and comes from a teammate's portal account | Unattended refresh needs `IMD_EMAIL` / `IMD_PASSWORD` on the server (automatic login is built but has not yet run against IMD); without them IMD data stops after an hour while SACHET, USGS and news keep updating |
+| IMD API | The API key is bound to one static IP. The current key was made for a home IP, which changed on 28 Dec 2026, so it no longer works; Vercel has no fixed IP | No IMD data until a key is generated for a fixed IP (the planned AWS Elastic IP) |
+| Feeds | An alert from an IMD centre that covers several states (for example IMD Chandigarh for Haryana and Punjab) is placed in the first state it names | That alert shows under one state only |
+| Dashboard | News-only incidents have no official severity, and the dashboard shows them as "low" | A serious event reported only in the news looks minor until an official alert matches it |
+| Dashboard | The map label of a selected incident can sit behind nearby markers | Label partly hidden where incidents cluster (north India) |
 | IMD live | Stations IMD lists without a state or coordinates (on 24 Dec: Banasthali Vidyapeeth) are rejected and logged | A few observations lost |
 | IMD live | Severity of observation-based incidents is INDRA's estimate from IMD thresholds, not an IMD warning colour | Said so in every alert; may differ from IMD's own warnings |
 | IMD live | Cold and heat wave rules use departure from normal only; IMD's absolute plains/hills/coastal thresholds need station classes the data does not give | Some cold or heat waves can be missed |

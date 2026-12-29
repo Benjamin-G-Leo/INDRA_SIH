@@ -12,6 +12,11 @@
   only when most of its reports agree on it.
 - **Security:** outside XML is parsed with `defusedxml`; unsafe or broken files are skipped, not fatal.
 - 58 Python tests (13 new) and 20 dashboard tests.
+- **Dashboard fixes (same day):** state-wide incidents (no single district) could not be opened from the incident
+  panel, the "Reports by source" donut drew nothing when one source had every report, the trend chart's y-axis labels
+  did not match its scale, average confidence counted official-only incidents (no AI score) as 0%, and the consensus
+  level followed model confidence instead of the number of independent platforms. README screenshots retaken from
+  the live data. 23 dashboard tests.
 
 ## Pass 6 - live-only codebase, settings for AWS
 - **Changed:** main now holds only the live version (Varsha's "INDRA SIH ver 1"): the synthetic data generator, sample

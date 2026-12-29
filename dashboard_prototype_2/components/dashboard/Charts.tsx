@@ -49,6 +49,11 @@ export function Donut({ data }: { data: (string | number)[][] }) {
 
     const d = `M ${x1} ${y1} A ${outerR} ${outerR} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerR} ${innerR} 0 ${largeArc} 0 ${x4} ${y4} Z`
 
+    // A single 100% slice would be an arc from a point back to itself, which SVG draws as nothing: use a ring.
+    if (pct >= 0.9999) {
+      return <circle key={name} cx={cx} cy={cy} r={(outerR + innerR) / 2} fill="none"
+                     stroke={colors[i % colors.length]} strokeWidth={outerR - innerR} />
+    }
     return <path key={name} d={d} fill={colors[i % colors.length]} />
   })
 

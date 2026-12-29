@@ -15,7 +15,7 @@ Re-running without `--reset` is idempotent: already-landed rows are skipped by c
 ## Pipeline (ingest.py -> processing.py)
 1. **Landing**: every raw payload is stored untouched in `raw_records` (hash-deduplicated, replayable).
 2. **Parse**: 5 timestamp formats (+epoch, IST/UTC) -> UTC; units (F/K -> C, cm -> mm, kt and m/s -> km/h);
-   hazard-name aliases -> 23 canonical hazards; state/district aliases (Orissa, Bangalore, UP ...) -> canonical;
+   hazard-name aliases -> 27 canonical hazards; state/district aliases (Orissa, Bangalore, UP ...) -> canonical;
    missing/invalid coordinates -> district centroid; place extracted from text when location fields are blank.
 3. **Validate**: physical range checks (bad values nulled and flagged in `qc_flags`), India bounding box,
    metric-vs-hazard consistency flag (`metrics_consistent`).
