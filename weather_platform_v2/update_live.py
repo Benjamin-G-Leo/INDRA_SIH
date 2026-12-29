@@ -7,6 +7,7 @@ dashboard JSON.
   python update_live.py --offline      # skip the fetch and reuse the newest saved snapshots
   python update_live.py --no-upload    # do not upload to S3 even if INDRA_S3_BUCKET is set
   python update_live.py --no-feeds     # IMD only (skip SACHET, USGS and news)
+  python update_live.py --no-imd       # skip IMD (e.g. on GitHub Actions, which has no IMD-registered IP)
 
 On a server (see .env.example): with IMD_EMAIL / IMD_PASSWORD set the token renews itself, and with INDRA_S3_BUCKET
 set the dashboard file is also uploaded to S3 (point the dashboard's NEXT_PUBLIC_DATASET_URL at it). Upload uses the
@@ -59,17 +60,23 @@ def main(argv=None):
     ap.add_argument("--out", default=DASHBOARD_JSON)
     ap.add_argument("--no-upload", action="store_true", help="skip the S3 upload even if INDRA_S3_BUCKET is set")
     ap.add_argument("--no-feeds", action="store_true", help="IMD only: skip NDMA SACHET, USGS and news")
+    ap.add_argument("--no-imd", action="store_true", help="skip IMD: no fetch, and saved IMD snapshots are not used")
     ap.add_argument("--max-age-hours", type=float, default=imd_live.MAX_AGE_HOURS,
                     help="drop observations older than this, and refuse to publish a snapshot older than this")
     a = ap.parse_args(argv)
 
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     max_age = timedelta(hours=a.max_age_hours)
+    if a.no_imd and a.no_feeds:
+        raise SystemExit("--no-imd and --no-feeds together leave no source to use")
     if not a.offline:
-        print("1. fetching IMD endpoints")
-        results = imd_client.fetch(imd_client.INDRA_ENDPOINTS)
-        for ep, res in results.items():
-            print(f"  {ep:34} {os.path.relpath(res, HERE) if not res.startswith('ERROR') else res}")
+        if a.no_imd:
+            print("1. IMD skipped (--no-imd)")
+        else:
+            print("1. fetching IMD endpoints")
+            results = imd_client.fetch(imd_client.INDRA_ENDPOINTS)
+            for ep, res in results.items():
+                print(f"  {ep:34} {os.path.relpath(res, HERE) if not res.startswith('ERROR') else res}")
         if not a.no_feeds:
             print("   fetching NDMA SACHET, USGS and news")
             for name, res in feeds.fetch_all().items():
@@ -77,7 +84,7 @@ def main(argv=None):
 
     # Which sources have a fresh snapshot? Stale ones are left out, never published.
     times = {ep: imd_client.snapshot_time(ep) for ep in ("current_wx", "districtwarning")}
-    imd_time = max((t for t in times.values() if t), default=None)
+    imd_time = None if a.no_imd else max((t for t in times.values() if t), default=None)
     fresh = {"IMD": imd_time} if imd_time and now - imd_time <= max_age else {}
     if not a.no_feeds:
         fresh.update({k.upper() if k != "news" else "news": t for k, t in feeds.snapshot_times().items()
@@ -94,7 +101,8 @@ def main(argv=None):
         print(f"  IMD: {len(rows)} rows" + (f" (skipped {skipped})" if skipped else ""))
     else:
         rows = []
-        print("  IMD: no fresh snapshot" + (f" (newest {imd_time:%d %b %H:%M} UTC)" if imd_time else "") + " - not used")
+        print("  IMD: skipped" if a.no_imd else
+              "  IMD: no fresh snapshot" + (f" (newest {imd_time:%d %b %H:%M} UTC)" if imd_time else "") + " - not used")
     news = []
     if not a.no_feeds:
         official, news, skipped = feeds.convert_all(max_age_hours=a.max_age_hours)

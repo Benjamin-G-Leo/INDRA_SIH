@@ -1,0 +1,64 @@
+# Refreshes the working dashboard's data every 30 minutes, free, on GitHub's servers.
+#
+# Sources: NDMA SACHET alerts, USGS earthquakes and news headlines (no keys needed). IMD is skipped here: its API key
+# only works from one registered fixed IP, which GitHub's runners do not have (that part belongs on the AWS server).
+#
+# Each run writes dashboard_prototype_2/public/data/indra-dataset.json and pushes it to main; Vercel then redeploys
+# the working site (indra-dashboard). The judges' site (indra-showcase, branch showcase) ignores these pushes.
+# If every source fails, update_live.py refuses to publish stale data, the run fails and nothing is pushed.
+# Run it by hand from the Actions tab ("Run workflow"), or pause it there ("Disable workflow").
+
+name: Live data update
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"        # every 30 minutes (UTC), off the hour when GitHub is busiest; may start a few minutes late
+  workflow_dispatch:
+
+permissions:
+  contents: write                  # push the refreshed data file
+
+concurrency:
+  group: live-data-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the one package the live update needs
+        run: pip install "defusedxml>=0.7"
+
+      - name: Restore SACHET alert files from earlier runs (each one is downloaded only once)
+        uses: actions/cache@v4
+        with:
+          path: weather_platform_v2/data/raw/sachet/cap
+          key: sachet-cap-${{ github.run_id }}
+          restore-keys: sachet-cap-
+
+      - name: Fetch, clean and export (SACHET, USGS, news)
+        working-directory: weather_platform_v2
+        run: python update_live.py --no-upload --no-imd
+
+      - name: Push the new data file
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dashboard_prototype_2/public/data/indra-dataset.json
+          if git diff --cached --quiet; then echo "Data unchanged - nothing to push."; exit 0; fi
+          AS_OF=$(python -c "import json; print(json.load(open('dashboard_prototype_2/public/data/indra-dataset.json'))['dataAsOf'])")
+          git commit -q -m "Live data update (data as of $AS_OF)"
+          for attempt in 1 2 3; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            echo "Push failed (attempt $attempt) - retrying"; sleep 10
+          done
+          exit 1

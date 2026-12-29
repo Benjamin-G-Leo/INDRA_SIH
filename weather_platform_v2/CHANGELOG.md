@@ -1,5 +1,9 @@
 # Changelog
 
+## Pass 8 - automatic refresh
+- **Added:** GitHub Actions workflow that runs the live update every 30 minutes without IMD and pushes the data file
+  (`.github/workflows/live-update.yml`); `update_live.py --no-imd` to skip IMD entirely. 59 Python tests.
+
 ## Pass 7 - official alerts and news beside IMD
 - **Added:** `feeds.py` - NDMA SACHET alerts (state disaster authorities, IMD centres), USGS earthquakes and Google News
   disaster headlines, none needing an API key. SACHET and USGS become official records; headlines become public reports

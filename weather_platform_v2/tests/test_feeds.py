@@ -176,6 +176,14 @@ class NewsAndQuakes(unittest.TestCase):
         self.assertEqual(skipped, {"usgs_outside_india": 1, "usgs_older_than_window": 1})
 
 
+class UpdateOptions(unittest.TestCase):
+    def test_skipping_every_source_is_refused(self):
+        import update_live
+        with self.assertRaises(SystemExit) as e:
+            update_live.main(["--no-imd", "--no-feeds", "--offline", "--no-upload"])
+        self.assertIn("no source", str(e.exception))
+
+
 class EndToEnd(unittest.TestCase):
     def test_news_is_verified_against_a_sachet_alert(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -149,6 +149,13 @@ python update_live.py                     # IMD + SACHET + USGS + news -> clean 
 python feeds.py                           # optional: just fetch and show what SACHET, USGS and news give right now
 ```
 SACHET, USGS and news need no key or setup. Without working IMD credentials, `update_live.py` still runs on those three.
+
+**Automatic refresh (GitHub Actions).** [`.github/workflows/live-update.yml`](.github/workflows/live-update.yml) runs
+`update_live.py --no-imd` on GitHub's servers every 30 minutes, free, and pushes the new data file to `main`, so Vercel
+redeploys the working site and it never goes STALE. IMD is skipped there because GitHub has no IMD-registered IP; IMD
+belongs on the AWS server below. Run it by hand or pause it from the repository's **Actions** tab. Because the bot
+pushes to `main` every 30 minutes, run `git pull` before you push, and do not commit `indra-dataset.json` by hand.
+Once the AWS server publishes to S3 and the site reads from there, disable this workflow so only one copy updates.
 `update_live.py` overwrites `dashboard_prototype_2/public/data/indra-dataset.json`; commit and push it to update the hosted
 dashboard (or let it upload to S3, below). Use `--offline` to rebuild from the last saved snapshots without fetching, and `--no-feeds` for IMD only.
 
@@ -391,7 +398,8 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 - [ ] Replace the JSON file with a live API layer over the database
 - [x] Live IMD ingestion (station observations via the IMD API)
 - [ ] Official IMD district warnings (code ready; IMD's endpoint returns HTTP 500 for now)
-- [ ] Run live updates on a server with a static IP, on a schedule
+- [x] Scheduled live updates without IMD (GitHub Actions, every 30 minutes)
+- [ ] Run live updates with IMD on a server with a static IP (AWS server in Sydney built; IMD returns 404 there)
 - [x] NDMA SACHET official alerts, USGS earthquakes and news headlines (no API keys)
 - [ ] Social-media posts (Bluesky / Reddit need an account; Instagram and X need paid or approved API access)
 - [ ] Image and video verification of media attached to posts
