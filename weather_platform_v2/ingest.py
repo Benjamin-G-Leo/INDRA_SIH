@@ -130,7 +130,7 @@ def show(db, batch, stats, rejected, pubs, imds):
     print("\nrow counts in database:")
     for t in ("raw_records", "imd_clean", "public_clean", "rejected_records", "pipeline_runs"):
         print(f"  {t:<18}{db.query(f'SELECT COUNT(*) FROM {t}')[0][0]:>6}")
-    print("\nhazard coverage (public_clean.hazard_label):", len({r['hazard_label'] for r in pubs if r['hazard_label']}), "of 23; imd:", len({r['hazard_type'] for r in imds}), "of 23")
+    print("\nhazard coverage (public_clean.hazard_label):", len({r['hazard_label'] for r in pubs if r['hazard_label']}), f"of {len(P.HAZARDS)}; imd:", len({r['hazard_type'] for r in imds}), f"of {len(P.HAZARDS)}")
 
 
 def export(folder, imds, pubs, rejected):

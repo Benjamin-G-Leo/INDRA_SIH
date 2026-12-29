@@ -37,7 +37,7 @@ export default function AlertSystem({
 
   return (
     <Panel
-      title="Alert System (as per IMD)"
+      title="Alert System (official alerts, IMD colour scale)"
       eyebrow="ALERT STREAM"
       className="alerts-panel"
       action={

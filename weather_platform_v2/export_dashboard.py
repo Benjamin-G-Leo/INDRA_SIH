@@ -73,16 +73,34 @@ def reading(hazard, imd):
     return None
 
 
-def is_live(r): return str(r["record_id"]).startswith("IMD-LIVE-")   # written by imd_live.py from the real IMD API
+def is_live(r): return str(r["record_id"]).startswith(("IMD-LIVE-", "LIVE-"))   # imd_live.py / feeds.py, from real feeds
+
+
+# Official sources in live mode, by record-id prefix: (prefix, dataSource value, name used in texts)
+OFFICIAL = (("LIVE-SACHET-", "sachet", "SACHET"), ("LIVE-USGS-", "usgs", "USGS"), ("IMD-LIVE-", "imd_api", "IMD"))
+
+
+def official_source(r):
+    rid = str(r["record_id"])
+    return next((src for pre, src, _ in OFFICIAL if rid.startswith(pre)), DATA_SOURCE + "_imd")
+
+
+def issuer(r):
+    """Who issued an official record, for alert texts: 'Ladakh SDMA (SACHET)', 'USGS', 'IMD'."""
+    rid, centre = str(r["record_id"]), (r.get("issuing_centre") or "").strip()
+    if rid.startswith("LIVE-SACHET-"): return f"{centre} (SACHET)" if centre else "SACHET"
+    if rid.startswith("LIVE-USGS-"): return "USGS"
+    return "IMD"
 
 
 def imd_source_record(r):
     v = parse_dt(r["valid_at_utc"]); ist = v + timedelta(hours=5, minutes=30)
     rec = dict(kind="imd", recordId=r["record_id"], observationDate=ist.strftime("%Y-%m-%d"), observationTimeIst=ist.strftime("%H:%M"),
-               year=ist.year, month=ist.month, season=season(ist.month), stationId="IMD-" + (r["district"] or r["state"]).upper().replace(" ", "-")[:12],
+               year=ist.year, month=ist.month, season=season(ist.month),
+               stationId=next((name for pre, _, name in OFFICIAL if str(r["record_id"]).startswith(pre)), "IMD") + "-" + (r["district"] or r["state"]).upper().replace(" ", "-")[:12],
                stationName=r["district"] or r["state"], state=r["state"], district=r["district"] or "", latitude=r["latitude"], longitude=r["longitude"],
                disasterType=r["hazard_type"], allHazards=[r["hazard_type"]],
-               dataSource="imd_api" if is_live(r) else DATA_SOURCE + "_imd", isSynthetic=False)
+               dataSource=official_source(r), isSynthetic=False)
     for k, col in (("tempMaxC", "temp_max_c"), ("tempMinC", "temp_min_c"), ("rainfallMm", "rainfall_mm_24h")):
         if r[col] is not None: rec[k] = r[col]
     if SEV_MAP.get(r["severity"]): rec["imdAlertColor"] = (r["severity"] or "").lower()
@@ -102,25 +120,29 @@ def imd_only_incidents(imd_rows, used, start, max_n):
     for n, ((state, district, hazard), rs) in enumerate(ranked, start):
         rs.sort(key=lambda r: r["valid_at_utc"])
         sev = max((SEV_MAP[r["severity"]] for r in rs), key=lambda x: SEV_RANK[x])
-        live = all(is_live(r) for r in rs)
+        srcs = {official_source(r) for r in rs}
         iid, place = f"INC-{n:04d}", district or state
         days = sorted({(parse_dt(r["valid_at_utc"]) + timedelta(hours=5, minutes=30)).strftime("%d %b") for r in rs})
         inc = dict(incidentId=iid, eventType=hazard, place=place, state=state, latitude=rs[0]["latitude"], longitude=rs[0]["longitude"],
                    observedAt=iso(parse_dt(rs[0]["valid_at_utc"])), updatedAt=iso(max(parse_dt(r["issued_at_utc"] or r["valid_at_utc"]) for r in rs)),
                    severity=sev, sourceCount=len(rs), supportingSourceIds=[r["record_id"] for r in rs], status="Verified",
-                   dataSource="imd_api" if live else DATA_SOURCE + "_imd", isSynthetic=False)
+                   dataSource=srcs.pop() if len(srcs) == 1 else "official", isSynthetic=False)
         if district: inc["district"] = district
         incidents.append(inc)
         top = max(rs, key=lambda r: SEV_RANK[SEV_MAP[r["severity"]]])
         where = place + (f", {state}" if district else "")
         if any(r["record_type"] == "warning" for r in rs):
-            text = f"IMD {top['severity'].lower()} warning: {hazard} for {where} ({', '.join(days)}). No public reports linked yet."
+            top = max((r for r in rs if r["record_type"] == "warning"), key=lambda r: SEV_RANK[SEV_MAP[r["severity"]]])
+            text = f"{issuer(top)} {top['severity'].lower()} warning: {hazard} for {where} ({', '.join(days)}). No public reports linked yet."
+        elif all(issuer(r) == "USGS" for r in rs):
+            text = (f"{hazard} recorded by USGS near {where} ({', '.join(days)}). "
+                    f"{top['severity']} level is INDRA's estimate from magnitude, not an official warning.")
         else:
             text = (f"{hazard} observed at IMD station {where} ({', '.join(days)}). "
                     f"{top['severity']} level is INDRA's estimate from IMD thresholds, not an IMD warning.")
         alerts.append(dict(alertId=f"ALERT-{iid}", incidentId=iid, severity=sev, eventType=hazard, place=place, time=inc["updatedAt"],
                            text=text,
-                           confidence="IMD bulletin", source=inc["dataSource"], status="Verified",
+                           confidence="Official alert", source=inc["dataSource"], status="Verified",
                            createdAt=inc["observedAt"], updatedAt=inc["updatedAt"], isSynthetic=False))
         records += [imd_source_record(r) for r in rs]
     return incidents, alerts, records
@@ -149,14 +171,14 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd
         iid, eid = f"INC-{n:04d}", f"EVT-{n:04d}"
         g = c["posts"]
         district = Counter(p["district"] for p in g if p["district"]).most_common(1)
-        district = district[0][0] if district else None
+        district = district[0][0] if district and district[0][1] * 2 >= len(g) else None   # only if most reports agree
         verified = bool(c["imd"]) and c["conf"] >= 50
         inc = dict(incidentId=iid, linkedEventId=eid, eventType=c["hazard"], place=district or c["state"], state=c["state"],
                    latitude=round(sum(p["latitude"] for p in g) / len(g), 4), longitude=round(sum(p["longitude"] for p in g) / len(g), 4),
                    observedAt=iso(c["t0"]), updatedAt=iso(max([c["t1"]] + [parse_dt(r["valid_at_utc"]) for r in c["imd"]])),
                    confidence=c["conf"], sourceCount=len(g), supportingSourceIds=[p["record_id"] for p in g],
                    status="Verified" if verified else "Detected",
-                   dataSource=DATA_SOURCE + ("+imd" if c["imd"] else ""), isSynthetic=False)
+                   dataSource=DATA_SOURCE + ("+official" if c["imd"] else ""), isSynthetic=False)
         if district: inc["district"] = district
         if c["sev"]: inc["severity"] = c["sev"]
         ranked = sorted(c["imd"], key=lambda r: SEV_RANK[SEV_MAP.get(r["severity"])], reverse=True)
@@ -168,7 +190,8 @@ def build(db, max_incidents=60, gap_hours=6, window_hours=6, use_model=True, imd
             where = f"{inc['place']}, {c['state']}" if district else c["state"]
             alerts.append(dict(alertId=f"ALERT-{iid}", incidentId=iid, severity=c["sev"], eventType=c["hazard"], place=inc["place"], time=inc["updatedAt"],
                                text=f"{c['hazard']} reported in {where}. {len(g)} public report{'s' if len(g) != 1 else ''}"
-                                    f"{' verified against an IMD bulletin' if verified else ' matched with an IMD bulletin'}"
+                                    f"{' verified against ' if verified else ' matched with '}"
+                                    f"{' and '.join(sorted({issuer(r) for r in c['imd']}))} official records"
                                     f"{' (' + val + ')' if val else ''}.",
                                confidence=f"{c['conf']}%", source=inc["dataSource"], status=inc["status"],
                                createdAt=inc["observedAt"], updatedAt=inc["updatedAt"], isSynthetic=False))

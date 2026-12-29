@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeDataFreshness, computeFreshness, formatTimestamp } from '@/lib/utils'
+import { computeDataFreshness, computeFreshness, formatTimestamp, isImdOnly, officialIssuer } from '@/lib/utils'
 
 describe('computeFreshness', () => {
   it('returns updating when syncing is true', () => {
@@ -57,5 +57,24 @@ describe('computeDataFreshness', () => {
   })
   it('shows updating while a refresh runs', () => {
     expect(computeDataFreshness('2026-12-24T12:59:00Z', false, true, now)).toBe('updating')
+  })
+})
+
+describe('official sources', () => {
+  it('names the issuer of official-only incidents', () => {
+    expect(officialIssuer('imd_api')).toBe('IMD')
+    expect(officialIssuer('sachet')).toBe('SACHET')
+    expect(officialIssuer('usgs')).toBe('USGS')
+    expect(officialIssuer('official')).toBe('OFFICIAL')
+    expect(officialIssuer('pipeline_imd')).toBe('IMD')
+    expect(officialIssuer('pipeline')).toBeNull()
+    expect(officialIssuer('pipeline+official')).toBeNull()
+  })
+
+  it('treats SACHET and USGS incidents without public reports as official-only', () => {
+    expect(isImdOnly('sachet', 1, 0)).toBe(true)
+    expect(isImdOnly('usgs', 2, 0)).toBe(true)
+    expect(isImdOnly('pipeline+official', 5, 80)).toBe(false)
+    expect(isImdOnly('pipeline', 3, 0)).toBe(false)
   })
 })

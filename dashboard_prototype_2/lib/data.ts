@@ -54,7 +54,15 @@ export const filterOptions = {
 
   'Ground Frost',
 
-  'Heavy Snowfall'
+  'Heavy Snowfall',
+
+  'Avalanche',
+
+  'Landslide',
+
+  'Earthquake',
+
+  'Tsunami'
 
 ],
 

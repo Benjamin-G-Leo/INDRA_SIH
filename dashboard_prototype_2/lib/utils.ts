@@ -5,9 +5,17 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-/** True for incidents built only from an official IMD warning (no public reports, so no AI confidence score). */
+const OFFICIAL_SOURCES: Record<string, string> = { imd_api: 'IMD', sachet: 'SACHET', usgs: 'USGS', official: 'OFFICIAL' }
+
+/** Short name of the official source behind an incident ('IMD', 'SACHET', 'USGS', 'OFFICIAL'), or null. */
+export function officialIssuer(source: string): string | null {
+  return OFFICIAL_SOURCES[source] ?? (source.endsWith('_imd') ? 'IMD' : null)
+}
+
+/** True for incidents built only from official records - IMD, NDMA SACHET or USGS - with no public reports,
+ *  so they have no AI confidence score. */
 export function isImdOnly(source: string, reports: number, confidence: number): boolean {
-  return confidence === 0 && reports > 0 && (source === 'imd_api' || source.endsWith('_imd'))
+  return confidence === 0 && reports > 0 && officialIssuer(source) !== null
 }
 
 export type FreshnessState = 'fresh' | 'stale' | 'updating' | 'sample'

@@ -8,6 +8,8 @@ HAZARDS = [
     "Lightning", "Thunderstorm & Lightning", "Hailstorm", "Dust Storm",
     "Dust-Raising Winds", "Squall", "Hot Day", "Hot & Humid", "Warm Night",
     "Cold Wave", "Cold Day", "Fog", "Ground Frost", "Heavy Snowfall",
+    # non-weather hazards sent by NDMA SACHET, USGS and the news
+    "Avalanche", "Landslide", "Earthquake", "Tsunami",
 ]
 
 
@@ -44,6 +46,10 @@ _ALIAS_SRC = {
     "Fog": ["dense fog", "shallow fog", "very dense fog", "foggy conditions"],
     "Ground Frost": ["ground-frost", "frost"],
     "Heavy Snowfall": ["heavy snow", "snowfall", "heavy snowfall warning"],
+    "Avalanche": ["avalanches", "snow avalanche"],
+    "Landslide": ["landslides", "landslip", "mudslide", "land slide"],
+    "Earthquake": ["earthquakes", "quake", "tremor", "tremors"],
+    "Tsunami": ["tsunamis"],
 }
 HAZARD_ALIASES = {}
 for _h in HAZARDS:
@@ -111,7 +117,8 @@ STATE_ALIASES = {
     "dadra and nagar haveli": "Dadra and Nagar Haveli and Daman and Diu", "dadra & nagar haveli": "Dadra and Nagar Haveli and Daman and Diu",
     "daman and diu": "Dadra and Nagar Haveli and Daman and Diu", "daman & diu": "Dadra and Nagar Haveli and Daman and Diu",
     "diu": "Dadra and Nagar Haveli and Daman and Diu", "chhatisgarh": "Chhattisgarh", "uttrakhand": "Uttarakhand",
-    "ladakh ut": "Ladakh",
+    "ladakh ut": "Ladakh", "j&k": "Jammu and Kashmir", "j and k": "Jammu and Kashmir", "j-k": "Jammu and Kashmir",
+    "jammu & kashmir": "Jammu and Kashmir",
 }
 DISTRICT_ALIASES = {
     "bangalore": "Bengaluru", "bombay": "Mumbai", "calcutta": "Kolkata", "madras": "Chennai",
@@ -155,6 +162,10 @@ PATTERNS = {
     "Dust Storm": _P((r"dust ?storm", 4), (r"dhool bhari aandhi", 4), ("धूल भरी आंधी", 4)),
     "Dust-Raising Winds": _P((r"dust[- ]?raising", 4), (r"dusty winds?", 3), (r"lifting (loose )?dust|dust haze|dusty haze", 3), (r"dhool udane", 4), ("धूल उड़ाने", 4)),
     "Squall": _P((r"squall", 4), ("झोंकेदार", 2)),
+    "Avalanche": _P((r"avalanche", 4), ("हिमस्खलन", 4)),
+    "Landslide": _P((r"land ?slides?|landslip|mudslide", 4), ("भूस्खलन", 4), (r"bhuskhalan", 4)),
+    "Earthquake": _P((r"earthquake|\bquake|\btremors?\b", 4), ("भूकंप", 4), (r"bhukamp", 4), (r"richter", 2)),
+    "Tsunami": _P((r"tsunami", 4), ("सुनामी", 4)),
 }
 # generic weather vocabulary — counts only when no hazard-specific lexeme matched
 GENERIC_WEATHER = re.compile(
@@ -167,7 +178,7 @@ IMPACT_CUES = re.compile(
     r"stranded|damage|uprooted|shelter|delayed|covering|floating|collapsed|blocked|"
     r"stopped|suspended|cancelled|halted|sadak band|fasal|madad|light chali|gaon|सड़क|फसल|बिजली गुल|अलर्ट|"
     r"दृश्यता|तापमान|जलभराव|बंद|marooned|rescuing|struck|transformer|branches down|power gone|heat ?stroke|sun ?stroke|"
-    r"cattle|crops?\b", re.I)
+    r"cattle|crops?\b|dead\b|death|killed|died|injured|missing|trapped|airlift|toll\b|casualt|magnitude|disrupt", re.I)
 QUANTITY = re.compile(r"\d+(?:\.\d+)?\s*(?:mm|cm|kmph|km/h|°c|°|degrees?|m\b|metres?|meters?|%)", re.I)
 
 # contexts that make weather words figurative / entertainment / unrelated
@@ -179,7 +190,7 @@ NEGATIVE_CONTEXT = re.compile(
     r"hot take|hot seat|heated debate|political storm|perfect storm|brainstorm|rewatch(ing)?|streaming|stream it|"
     r"shah rukh|dhoni|kohli|arijit|tufan|"
     r"planning a trip|hope the weather|favou?rite season|which umbrella|throwback|collection launch|heat pump|"
-    r"nothing to worry|cool nickname|calls himself)\b|फिल्म|समीक्षा|गाना", re.I)
+    r"nothing to worry|cool nickname|calls himself|goes viral|went viral|internet (says|reacts)|netizens)\b|फिल्म|समीक्षा|गाना", re.I)
 
 # ---------------------------------------------------------------- spam lexicon
 SHORTENERS = re.compile(r"\b(?:bit\.ly|tinyurl\.com|cutt\.ly|rb\.gy|is\.gd|t\.me|wa\.me|goo\.gl|shorturl\.at)/", re.I)

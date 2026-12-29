@@ -84,7 +84,8 @@ STATE_LOOKUP = {_k(s): s for s in GEO}
 STATE_LOOKUP.update({_k(a): c for a, c in STATE_ALIASES.items()})
 DIST_LOOKUP = {_k(d): (s, d) for s, ds in GEO.items() for d in ds}
 DIST_LOOKUP.update({_k(a): next((s, d) for s, ds in GEO.items() for d in ds if d == c) for a, c in DISTRICT_ALIASES.items()})
-_names = sorted(list(DIST_LOOKUP) + [_k(s) for s in GEO], key=len, reverse=True)
+TEXT_STATE_ALIASES = ["j&k", "j-k", "jammu & kashmir"]   # unambiguous short forms common in news headlines
+_names = sorted(list(DIST_LOOKUP) + [_k(s) for s in GEO] + TEXT_STATE_ALIASES, key=len, reverse=True)
 _GAZ = re.compile(r"(?<![a-z0-9])(" + "|".join(re.escape(n) for n in _names) + r")(?![a-z0-9])", re.I)
 INDIA = (6.0, 37.6, 68.0, 97.5)  # lat_min, lat_max, lon_min, lon_max
 

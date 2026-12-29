@@ -1,5 +1,18 @@
 # Changelog
 
+## Pass 7 - official alerts and news beside IMD
+- **Added:** `feeds.py` - NDMA SACHET alerts (state disaster authorities, IMD centres), USGS earthquakes and Google News
+  disaster headlines, none needing an API key. SACHET and USGS become official records; headlines become public reports
+  that the existing filters clean and the export links to official records. Raw copies kept; SACHET files fetched once.
+- **Added:** hazards Avalanche, Landslide, Earthquake and Tsunami (keywords in English and Hindi); "J&K" / "J-K" are
+  recognised in text; news-style impact words (dead, trapped, disrupts ...) count towards relevance; "goes viral"
+  stories do not.
+- **Changed:** `update_live.py` publishes whatever sources are fresh, so an IMD failure no longer stops the update; the
+  export and dashboard name the real issuer (IMD, SACHET, USGS) instead of always "IMD"; an incident takes a district
+  only when most of its reports agree on it.
+- **Security:** outside XML is parsed with `defusedxml`; unsafe or broken files are skipped, not fatal.
+- 58 Python tests (13 new) and 20 dashboard tests.
+
 ## Pass 6 - live-only codebase, settings for AWS
 - **Changed:** main now holds only the live version (Varsha's "INDRA SIH ver 1"): the synthetic data generator, sample
   CSVs, hand-written test set, System Health panel, demo KPI changes and the old `weather_platform/` folder are removed

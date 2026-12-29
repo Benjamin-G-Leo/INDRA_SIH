@@ -21,9 +21,10 @@
 
 ---
 
-> **Working prototype, now connected to the live IMD API.** Real IMD station observations (fog, hail, thunderstorms, heavy
-> rain, cold and heat waves) flow through the pipeline to the dashboard with one command ([live IMD data](#3-live-imd-data)).
-> Social-media collection isn't built yet, so the dashboard shows IMD data only.
+> **Working prototype on live, real data.** One command ([live data](#3-live-imd-data)) collects official alerts from the
+> IMD API, NDMA SACHET (state disaster authorities and IMD centres) and USGS (earthquakes), plus news headlines as public
+> reports, and the pipeline links the two. Instagram and X are not used: they forbid scraping and their APIs need paid
+> or approved access ([why](#other-live-sources-no-api-key)).
 
 ## At a glance
 
@@ -188,12 +189,34 @@ Rajasthan, Punjab, Uttar Pradesh and Himachal Pradesh and hail at Mukteshwar on 
 level is INDRA's estimate from IMD thresholds, not an IMD warning, and every alert says so. The warning path is built and
 tested and is used automatically once IMD serves it.
 
+#### Other live sources (no API key)
+[`feeds.py`](weather_platform_v2/feeds.py) adds three free public feeds; `update_live.py` fetches them on every run.
+
+| Source | What INDRA takes | Becomes |
+|---|---|---|
+| **NDMA SACHET** (national Common Alerting Protocol system) | Alerts still in force from state disaster authorities (SDMAs) and IMD centres: fog, thunderstorm and lightning, hail, avalanche, cold day, heavy snow, flood, cyclone ... | Official warnings. CAP severity Extreme / Severe / Moderate is shown as Red / Orange / Yellow |
+| **USGS** earthquake feed | Earthquakes of magnitude 3+ with an epicentre in India in the last 24 hours | Official observations (level estimated from magnitude) |
+| **Google News** search feeds | Disaster headlines about India from the last 24 hours | Public reports: cleaned, spam- and relevance-filtered, placed from the headline text, and linked to official records for the same state and hazard |
+
+**First run (29 Dec 2026):** 100 SACHET alerts (17 in force, merged into 12 state/hazard warnings: avalanches in Ladakh and
+J&K, very dense fog in Uttar Pradesh, hail in Uttarakhand ...), 188 headlines and no Indian earthquake above magnitude 3.
+22 news reports on the J&K avalanches were **verified against the J&K SDMA's SACHET alert**; news-only events (an
+Uttarakhand avalanche alert, Srinagar snowfall, a small earthquake in Vijayapura) show as *Detected*.
+
+Each source is optional: if one fails or its snapshot is older than 6 hours it is left out and the others are still
+published, so an IMD key problem no longer stops the dashboard updating. SACHET alert files are downloaded once and kept.
+
+**Why not Instagram, X or other social media?** Both forbid automated scraping and block it (logins, rate limits,
+CAPTCHAs); X's search API is paid and Instagram's hashtag search needs Meta's app review. Bluesky's and Reddit's search
+now require an account, and GDELT refused our requests (HTTP 429), so none of them is used yet. News headlines are a
+public, reliable stand-in that the existing post pipeline handles unchanged.
+
 ## Dashboard
 
 [`dashboard_prototype_2/`](dashboard_prototype_2/) is the frontend: **Next.js, React, TypeScript and Tailwind CSS**.
 
-Incidents built only from IMD data (no public posts linked) show "IMD / official warning" instead of an AI confidence
-score, and observation-based alerts state that their level is INDRA's estimate.
+Incidents built only from official records (no public reports linked) show their issuer (IMD, SACHET or USGS) instead of
+an AI confidence score, and observation-based alerts state that their level is INDRA's estimate.
 
 **Two versions, two websites.**
 
@@ -255,8 +278,9 @@ The source consensus on incident cards is measured (High for 3+ independent plat
 | [`export_dashboard.py`](weather_platform_v2/export_dashboard.py) | Groups posts into incidents and writes the dashboard's data file |
 | [`imd_client.py`](weather_platform_v2/imd_client.py) | Talks to the IMD API: login token, key, fetching and saving raw responses, clear error messages |
 | [`imd_live.py`](weather_platform_v2/imd_live.py) | Turns IMD warnings and hazardous station observations into rows the pipeline already cleans |
+| [`feeds.py`](weather_platform_v2/feeds.py) | NDMA SACHET alerts, USGS earthquakes and news headlines: fetching (politely, raw copies kept) and converting |
 | [`update_live.py`](weather_platform_v2/update_live.py) | One command for live data: fetch, clean, load, write the dashboard file |
-| [`test_pipeline.py`](weather_platform_v2/tests/test_pipeline.py), [`test_export.py`](weather_platform_v2/tests/test_export.py), [`test_imd_live.py`](weather_platform_v2/tests/test_imd_live.py) | 35 tests |
+| [`test_pipeline.py`](weather_platform_v2/tests/test_pipeline.py), [`test_export.py`](weather_platform_v2/tests/test_export.py), [`test_imd_live.py`](weather_platform_v2/tests/test_imd_live.py), [`test_feeds.py`](weather_platform_v2/tests/test_feeds.py) | 58 tests |
 
 </details>
 
@@ -340,7 +364,12 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 
 **Limitations**
 
-- **No social-media input yet.** Live incidents are IMD-only and there is no real training data for the classifier.
+- **Public reports are news headlines, not social-media posts.** Only the headline is used (Google News search feeds give
+  no article text), and its place comes from names in the headline, so national round-ups ("fog grips north India") are
+  dropped. Google News feeds are fine for a prototype; a production system should use publishers' feeds or a licensed
+  news API. There is still no hand-labelled data to train the classifier on.
+- **SACHET's feed is a web page, not documented XML.** INDRA reads the alert links from it; a layout change on SACHET's
+  side would need a small fix. Many alerts cover several districts and stay state-wide, because the gazetteer is small.
 - **The classifier only picks a hazard.** It does not decide whether a post is real; spam and relevance filters run first for that.
 - **Model files are pickles.** Only load model files you trained yourself.
 - **The hosted dashboard is only as current as the last live run.** It shows IMD data from the last time `update_live.py` was run on the registered machine and pushed; Vercel cannot call IMD itself. After 3 hours without a run, the dashboard says STALE DATA rather than pretending to be live.
@@ -354,7 +383,8 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 - [x] Live IMD ingestion (station observations via the IMD API)
 - [ ] Official IMD district warnings (code ready; IMD's endpoint returns HTTP 500 for now)
 - [ ] Run live updates on a server with a static IP, on a schedule
-- [ ] Social-media API ingestion in place of the generated posts
+- [x] NDMA SACHET official alerts, USGS earthquakes and news headlines (no API keys)
+- [ ] Social-media posts (Bluesky / Reddit need an account; Instagram and X need paid or approved API access)
 - [ ] Image and video verification of media attached to posts
 - [ ] Emergency-service alert dispatch (SMS, email, webhook)
 - [ ] Cross-batch deduplication and MySQL/PostgreSQL testing

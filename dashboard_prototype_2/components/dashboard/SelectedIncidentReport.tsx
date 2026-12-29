@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react'
 import type { Incident } from '@/lib/types'
 import type { FilterState } from './FilterToolbar'
-import { formatTimestamp, isImdOnly } from '@/lib/utils'
+import { formatTimestamp, isImdOnly, officialIssuer } from '@/lib/utils'
 
 const SEVERITY_COLORS: Record<string, string> = {
   critical: 'var(--critical)',
@@ -251,15 +251,15 @@ export default function SelectedIncidentReport({
                   <span className="eyebrow">AI INTELLIGENCE</span>
                   <div className="ai-metrics small">
                     <div className="ai-metric">
-                      <b className="cyan">{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'IMD' : `${inc.confidence}%`}</b>
+                      <b className="cyan">{isImdOnly(inc.source, inc.reports, inc.confidence) ? officialIssuer(inc.source) : `${inc.confidence}%`}</b>
                       <small>{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'OFFICIAL WARNING' : 'AI CONFIDENCE'}</small>
                     </div>
                     <div className="ai-metric">
                       <b>{inc.reports}</b>
-                      <small>{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'IMD BULLETIN DAYS' : 'REPORTS ANALYZED'}</small>
+                      <small>{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'OFFICIAL RECORDS' : 'REPORTS ANALYZED'}</small>
                     </div>
                     <div className="ai-metric">
-                      <b className="green">{isImdOnly(inc.source, inc.reports, inc.confidence) ? 'IMD only' : `${inc.consensus} · ${inc.independentSources}`}</b>
+                      <b className="green">{isImdOnly(inc.source, inc.reports, inc.confidence) ? `${officialIssuer(inc.source)} only` : `${inc.consensus} · ${inc.independentSources}`}</b>
                       <small>SOURCE CONSENSUS</small>
                     </div>
                   </div>
