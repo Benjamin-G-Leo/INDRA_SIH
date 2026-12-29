@@ -173,11 +173,17 @@ All secrets and settings live outside git, in environment variables or a git-ign
 | `NEXT_PUBLIC_DATASET_URL` | dashboard (Vercel) | Optional: load the data from that URL (for example the S3 file) instead of the file bundled with the site |
 
 ### 5. Running it on AWS (fixed IP, refreshed automatically)
-1. **Server with a fixed IP.** Launch a small EC2 instance (Mumbai region, `ap-south-1`) and attach an **Elastic IP**, AWS's
-   fixed public IP. On the IMD portal, generate an API key for that IP.
+> **Status (29 Dec 2026):** the team's server is built in Sydney (`ap-southeast-2`; Mumbai could not be used): EC2
+> `t3.micro`, Elastic IP, S3 bucket and IAM role. It logs in to IMD, but `current_wx` and `districtwarning` return HTTP 404
+> there. Next: `git pull` on the server (its copy predates the SACHET / news feeds, which work without IMD), add the cron
+> job, then point Vercel at S3 and pause the GitHub Actions workflow.
+
+1. **Server with a fixed IP.** Launch a small EC2 instance (`ap-south-1` Mumbai if available, otherwise the nearest
+   region; set `AWS_REGION` to match) and attach an **Elastic IP**, AWS's fixed public IP. On the IMD portal, generate an
+   API key for that IP.
 2. **Code and settings.** Clone this repository on the server, create the virtual environment
    (`pip install -r weather_platform_v2/requirements.txt`), and fill in `.env` from `.env.example`: `IMD_API_KEY`,
-   `IMD_EMAIL`, `IMD_PASSWORD` (typed in by the account owner) and `INDRA_S3_BUCKET`.
+   `IMD_EMAIL`, `IMD_PASSWORD` (typed in by the account owner), `INDRA_S3_BUCKET` and `AWS_REGION`.
 3. **S3 bucket for the data.** Give the instance an **IAM role** allowed to `s3:PutObject` on `<bucket>/data/indra-dataset.json`.
    Make that object publicly readable (bucket policy) and allow the dashboard's site to fetch it (bucket CORS: `GET` from
    `https://indra-dashboard-zeta.vercel.app`).
@@ -294,7 +300,7 @@ The source consensus on incident cards is measured (High for 3+ independent plat
 | [`imd_live.py`](weather_platform_v2/imd_live.py) | Turns IMD warnings and hazardous station observations into rows the pipeline already cleans |
 | [`feeds.py`](weather_platform_v2/feeds.py) | NDMA SACHET alerts, USGS earthquakes and news headlines: fetching (politely, raw copies kept) and converting |
 | [`update_live.py`](weather_platform_v2/update_live.py) | One command for live data: fetch, clean, load, write the dashboard file |
-| [`test_pipeline.py`](weather_platform_v2/tests/test_pipeline.py), [`test_export.py`](weather_platform_v2/tests/test_export.py), [`test_imd_live.py`](weather_platform_v2/tests/test_imd_live.py), [`test_feeds.py`](weather_platform_v2/tests/test_feeds.py) | 58 tests |
+| [`test_pipeline.py`](weather_platform_v2/tests/test_pipeline.py), [`test_export.py`](weather_platform_v2/tests/test_export.py), [`test_imd_live.py`](weather_platform_v2/tests/test_imd_live.py), [`test_feeds.py`](weather_platform_v2/tests/test_feeds.py) | 61 tests |
 
 </details>
 
@@ -369,6 +375,8 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 | Pipeline | Corrected IMD bulletins are not applied as updates; the first version wins | Corrections ignored |
 | Pipeline | MySQL support is implemented but never tested against a live server | Unknown |
 | IMD API | `districtwarning`, `state_district_rainfall_forecast`, `aws_data`, both nowcasts, the rainfall, basin, port and sea endpoints return HTTP 500 (IMD server side; tested 24 Dec 2026). `cyclonetrack` and `cyclonecou` return 403 (no access for this account); `cyclonewind` returns 404 | No official colour-coded warnings yet: live mode uses station observations (`current_wx`, `cityforecastloc`). The warning code path is ready and is used automatically once IMD serves it |
+| IMD API | From the AWS server in Sydney (29 Dec 2026) `current_wx`, `cityforecast_mapping`, `aws_data_mapping`, `districtwarning` and `state_district_rainfall_forecast` return HTTP 404, while `cityforecastloc` and `aws_data` work with the same key and login | No IMD data from the server yet; probably on IMD's side (not confirmed) |
+| Feeds | Google News sometimes refuses GitHub's shared servers (HTTP 429) and Indian Express sometimes refuses them (HTTP 403) | That feed is skipped for the run; the other news feeds still come through |
 | IMD API | The login token (JWT) expires after about 1 hour and comes from a teammate's portal account | Unattended refresh needs `IMD_EMAIL` / `IMD_PASSWORD` on the server (automatic login is built but has not yet run against IMD); without them IMD data stops after an hour while SACHET, USGS and news keep updating |
 | IMD API | The API key is bound to one static IP. The current key was made for a home IP, which changed on 28 Dec 2026, so it no longer works; Vercel has no fixed IP | No IMD data until a key is generated for a fixed IP (the planned AWS Elastic IP) |
 | Feeds | An alert from an IMD centre that covers several states (for example IMD Chandigarh for Haryana and Punjab) is placed in the first state it names | That alert shows under one state only |
@@ -390,6 +398,21 @@ predict(load_model(), ["Water everywhere in Kochi, cars floating, send boats"])
 - **The classifier only picks a hazard.** It does not decide whether a post is real; spam and relevance filters run first for that.
 - **Model files are pickles.** Only load model files you trained yourself.
 - **The hosted dashboard is only as current as the last live run.** It shows IMD data from the last time `update_live.py` was run on the registered machine and pushed; Vercel cannot call IMD itself. After 3 hours without a run, the dashboard says STALE DATA rather than pretending to be live.
+
+## Progress log
+
+| Date | What changed |
+|---|---|
+| 24 Sep - 28 Oct 2026 | First dashboard (Hriti) and IMD pipeline prototypes with sample data (Varsha) |
+| 29 Oct 2026 | Pipeline review and fixes, realistic sample-data generator, ML hazard classifier, dashboard connected to the pipeline, first PDF report |
+| 30 Oct - 1 Nov 2026 | Dashboard hosted on Vercel |
+| 4 Nov 2026 | graphify knowledge graph added |
+| 24 Dec 2026 | Live IMD API connected (key + login token); old sample records replaced by current IMD observations; dashboard says how old its data is |
+| 27 Dec 2026 | Two websites: a frozen showcase for judges and a working site; quick dashboard fixes |
+| 28 Dec 2026 | `main` became Varsha's live-only version (no simulated data); settings slots for unattended servers (automatic IMD login, S3 upload) and an AWS guide |
+| 29 Dec 2026 | Free official alerts and news added (NDMA SACHET, USGS, Google News, six newspapers' feeds; 4 new hazard types). The site updates itself every 30 minutes via GitHub Actions. Four dashboard bugs fixed (state-wide incidents, donut chart, chart axis, average confidence and consensus). New screenshots, graph rebuilt. Team AWS server built in Sydney (IMD returns 404 there) |
+
+Details of each change are in [`weather_platform_v2/CHANGELOG.md`](weather_platform_v2/CHANGELOG.md).
 
 ## Roadmap
 

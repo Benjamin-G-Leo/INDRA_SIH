@@ -85,10 +85,17 @@ Colours are read as numbers (district numbering) or hex values; network errors a
 Raw snapshots go to `data/raw/imd/` (git-ignored); other databases are untouched.
 
 **Other live sources ([`feeds.py`](feeds.py), no API keys):** NDMA SACHET alerts in force (official warnings), USGS
-earthquakes in India (official observations) and Google News disaster headlines (public reports, filtered and linked to
+earthquakes in India (official observations) and disaster headlines from Google News and six newspapers' own feeds (public reports, filtered and linked to
 official records by state and hazard). `update_live.py` fetches them every run (`--no-feeds` for IMD only); a source that
 fails or is older than `--max-age-hours` is left out and the rest is still published. Raw copies go to
 `data/raw/sachet/`, `data/raw/usgs/` and `data/raw/news/`. Run `python feeds.py` on its own to see what comes through.
+
+**Scheduled refresh:** `.github/workflows/live-update.yml` runs `update_live.py --no-imd` on GitHub every 30 minutes
+(`--no-imd` skips IMD, whose key only works from its registered IP). Google News sometimes refuses GitHub's servers, so
+the newspapers' feeds keep news coming.
+
+**From the AWS server (29 Dec 2026):** logs in, but `current_wx`, `cityforecast_mapping`, `aws_data_mapping`,
+`districtwarning` and `state_district_rainfall_forecast` return HTTP 404; `cityforecastloc` and `aws_data` work.
 
 **Live status (24 Dec 2026):** key, token and IP accepted. Working: `current_wx` (399 stations), `cityforecastloc`,
 `cityforecast_mapping`, `aws_data_mapping`, `coastalbulletin`, `sunmoon`. HTTP 500 from IMD: `districtwarning` and the
